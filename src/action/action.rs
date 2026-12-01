@@ -64,12 +64,11 @@ impl Action {
 
     pub fn trigger(&mut self, context: &mut Runtime<'_>) {
         context.push_scope_with(self.create_member_scope()); {
-            while self.trigger.activate(context.get_stack()) {
+            while self.trigger.activate(context) {
                 for event in &mut self.events {
                     event.process(context);
                 }
             }
         } context.pop_scope();
     }
-
 }

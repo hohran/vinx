@@ -14,7 +14,8 @@ impl AstBuilder {
         self.expect_node_kind(node, "trigger");
         let active = node.child_by_field_name("deactivated").is_none();
         let onetime = self.get_repeat_quantifier(&node.child_by_field_name("onetime").unwrap());
-        let time = node.child_by_field_name("step").map_or(Term::Number(1), |t| self.get_value(&t));
+        let default_time = Term::constant(TermValue::Number(1));
+        let time = node.child_by_field_name("step").map_or(default_time, |t| self.get_term(&t));
         let unit = self.get_unit(&node.child_by_field_name("unit").unwrap());
         Trigger { onetime, active, time, unit, range: Range::from(node) }
     }
@@ -27,6 +28,12 @@ impl AstBuilder {
             "at" => true,
             x => panic!("error: action trigger: expected either `every` or `at`, got `{x}`"),
         }
+    }
+}
+
+impl From<&Trigger> for Range {
+    fn from(value: &Trigger) -> Self {
+        value.range
     }
 }
 
@@ -46,20 +53,20 @@ mod tests {
         let t = get_trigger("!every frame do something;");
         assert_eq!(t.onetime, false);
         assert_eq!(t.active, false);
-        assert!(matches!(t.time, Term::Number(1)));
+        assert!(matches!(t.time.value, TermValue::Number(1)));
         assert!(matches!(t.unit, Unit::Frame(_)));
         //
         let t = get_trigger("at $x seconds do something;");
         assert_eq!(t.onetime, true);
         assert_eq!(t.active, true);
-        let Term::Variable((time_var, _)) = &t.time else { panic!() };
+        let TermValue::Variable(time_var) = &t.time.value else { panic!() };
         assert_eq!(time_var, "$x");
         assert!(matches!(t.unit, Unit::Second(_)));
         //
         let t = get_trigger("at (get random number) ms { do something; }");
         assert_eq!(t.onetime, true);
         assert_eq!(t.active, true);
-        assert!(matches!(t.time, Term::Expression(_)));
+        assert!(matches!(t.time.value, TermValue::Expression(_)));
         assert!(matches!(t.unit, Unit::Millisecond(_)));
     }
 }

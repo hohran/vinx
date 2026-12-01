@@ -12,7 +12,7 @@ use super::{Structure, Direction, VariableValue};
 /// [Int] -> VariableType::Vec(VariableType::Int)
 #[macro_export]
 macro_rules! vtype {
-    ( [ $($x:tt)+ ] ) => { VariableType::Vec(Box::new(vtype!($($x)+))) };
+    ( [ $($x:tt)+ ] ) => { VariableType::Vec(Box::new($crate::vtype!($($x)+))) };
     ( String ) => { VariableType::String };
     ( Int ) => { VariableType::Int };
     ( Pos ) => { VariableType::Pos };
@@ -25,7 +25,7 @@ macro_rules! vtype {
     ( Rectangle ) => { VariableType::Rectangle };
     ( Structure($i:expr) ) => { VariableType::Structure($i) };
     ( Any ( $i:expr ) ) => { VariableType::Any($i) };
-    ( ( $($x:tt)+ ) ) => { vtype!($($x)+) };
+    ( ( $($x:tt)+ ) ) => { $crate::vtype!($($x)+) };
 }
 
 #[derive(Hash,Clone, Debug, Eq)]
@@ -62,10 +62,23 @@ impl Display for VariableType {
             VariableType::String => write!(f, "Str"),
             VariableType::Rectangle => write!(f, "Rectangle"),
             VariableType::Image => write!(f, "Image"),
-            VariableType::Any(x) => write!(f, "Any({})",x),
+            VariableType::Any(x) => write!(f, "Any({x})"),
             VariableType::Vec(x) => write!(f, "[{}]",x),
             VariableType::Structure(x) => write!(f, "Structure({})",x),
             VariableType::SelfReference => write!(f, "<self reference>"),
+        }
+    }
+}
+
+impl PartialOrd for VariableType {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        let is_less = self.is_assignable_to(other);
+        let is_more = other.is_assignable_to(self);
+        match (is_less,is_more) {
+            (false,false) => None,
+            (false, true) => Some(std::cmp::Ordering::Greater),
+            (true, false) => Some(std::cmp::Ordering::Less),
+            (true,  true) => Some(std::cmp::Ordering::Equal),
         }
     }
 }
@@ -147,23 +160,6 @@ impl VariableType {
         }
     }
 
-    /// * Int in Int -> false
-    /// * Int in Pos -> false
-    /// * Int in Any(1) -> true
-    /// * Any(1) in Int -> false
-    /// * Any(1) in Any(2) -> true
-    /// * \[Int] in \[Any(1)] -> true
-    /// * \[Int] in Any(1) -> true
-    pub fn is_subset_of(&self, other: &Self) -> bool {
-        if let VariableType::Any(_) = other { 
-            return true;
-        }
-        match (self,other) {
-            (VariableType::Vec(a),VariableType::Vec(b)) => a.is_subset_of(b),
-            _ => false
-        }
-    }
-
     /// Check whether self is assignable to other
     /// * Int to Int -> true
     /// * Pos to Any -> true
@@ -189,42 +185,11 @@ impl VariableType {
         }
     }
 
-    /// For ambiguous types: convert binding x into MAX-x
-    /// This is done so that bindings from a different context dont get mixed up
-    pub fn with_inverted_binding(&self) -> Self {
+    pub fn get_binding_mut(&mut self) -> Option<&mut usize> {
         match self {
-            VariableType::Any(x) => VariableType::Any(usize::MAX - *x),
-            VariableType::Vec(x) => VariableType::Vec(Box::new(x.with_inverted_binding())),
-            _ => self.clone()
-        }
-    }
-
-    /// Set binding of ambigous type
-    /// If the type is not ambiguous, nothing happens
-    /// Any(x) + 42 -> Any(42)
-    /// [[Any(y)]] + 1 -> [[Any(1)]]
-    /// Pos + 22 -> Pos
-    pub fn set_binding(&mut self, x: usize) {
-        match self {
-            // VariableType::Any(_) => *self = VariableType::Any(usize::min(x, usize::MAX-x)), why was it like this?
-            VariableType::Any(_) => *self = VariableType::Any(x),
-            VariableType::Vec(v) => v.set_binding(x),
-            _ => {}
-        }
-    }
-
-    /// If the binding number matches, switch ambiguous type for a new one
-    /// * Any(1).set_binding_type(1, Int) -> Int
-    /// * Any(1).set_binding_type(2, Int) -> Any(1)
-    /// * [Any(1)].set_binding_type(1, Int) -> [Int]
-    pub fn set_binding_type(&mut self, binding: usize, new_type: &Self) {
-        match self {
-            VariableType::Any(x) => {
-                if *x != binding { return; }
-                *self = new_type.clone();
-            }
-            VariableType::Vec(v) => v.set_binding_type(binding, new_type),
-            _ => {}
+            VariableType::Any(x) => Some(x),
+            VariableType::Vec(x) => x.get_binding_mut(),
+            _ => None
         }
     }
 
@@ -266,6 +231,13 @@ impl VariableType {
         if depth == 0 { return }
         *self = VariableType::Vec(Box::new(self.clone()));
         self.wrap_depth(depth-1);
+    }
+
+    /// Wrap this type to a given `depth`.
+    /// * Int + 2 => \[\[Int]]
+    pub fn wrapped_to_depth(self, depth: usize) -> Self {
+        if depth == 0 { return self }
+        VariableType::Vec(Box::new(self.wrapped_to_depth(depth-1)))
     }
 }
 
@@ -386,55 +358,42 @@ mod tests {
         assert_eq!(vt4.get_binding(), None);
     }
 
-    #[test]
-    fn test_invert_binding() {
-        let vt1 = vtype!(Int);
-        let vt2 = vtype!(Any(1));
-        let vt3 = vtype!([Any(2)]);
-        let vt4 = vtype!([Int]);
+    // #[test]
+    // fn test_set_binding() {
+    //     let mut vt1 = vtype!(Int);
+    //     let mut vt2 = vtype!(Any(1));
+    //     let mut vt3 = vtype!([Any(2)]);
+    //     let mut vt4 = vtype!([Int]);
+    //
+    //     vt1.set_binding(0);
+    //     vt2.set_binding(0);
+    //     vt3.set_binding(0);
+    //     vt4.set_binding(0);
+    //
+    //     assert_eq!(vt1.get_binding(), None);
+    //     assert_eq!(vt2.get_binding(), Some(0));
+    //     assert_eq!(vt3.get_binding(), Some(0));
+    //     assert_eq!(vt4.get_binding(), None);
+    // }
 
-        assert_eq!(vt1.with_inverted_binding().get_binding(), None);
-        assert_eq!(vt2.with_inverted_binding().get_binding(), Some(usize::MAX-1));
-        assert_eq!(vt3.with_inverted_binding().get_binding(), Some(usize::MAX-2));
-        assert_eq!(vt4.with_inverted_binding().get_binding(), None);
-    }
-
-    #[test]
-    fn test_set_binding() {
-        let mut vt1 = vtype!(Int);
-        let mut vt2 = vtype!(Any(1));
-        let mut vt3 = vtype!([Any(2)]);
-        let mut vt4 = vtype!([Int]);
-
-        vt1.set_binding(0);
-        vt2.set_binding(0);
-        vt3.set_binding(0);
-        vt4.set_binding(0);
-
-        assert_eq!(vt1.get_binding(), None);
-        assert_eq!(vt2.get_binding(), Some(0));
-        assert_eq!(vt3.get_binding(), Some(0));
-        assert_eq!(vt4.get_binding(), None);
-    }
-
-    #[test]
-    fn test_set_binding_type() {
-        let mut vt1 = vtype!(Pos);
-        let mut vt2 = vtype!(Any(1));
-        let mut vt3 = vtype!(Any(2));
-        let mut vt4 = vtype!([Any(1)]);
-
-        vt1.set_binding_type(1, &vtype!(Int));
-        vt2.set_binding_type(1, &vtype!(Int));
-        vt3.set_binding_type(1, &vtype!(Int));
-        vt4.set_binding_type(1, &vtype!(Int));
-
-        assert_eq!(vt1, vtype!(Pos));
-        assert_eq!(vt2, vtype!(Int));
-        assert_eq!(vt3, vtype!(Any(2)));
-        assert_eq!(vt3.get_binding(), Some(2));
-        assert_eq!(vt4, vtype!([Int]));
-    }
+    // #[test]
+    // fn test_set_binding_type() {
+    //     let mut vt1 = vtype!(Pos);
+    //     let mut vt2 = vtype!(Any(1));
+    //     let mut vt3 = vtype!(Any(2));
+    //     let mut vt4 = vtype!([Any(1)]);
+    //
+    //     vt1.set_binding_type(1, &vtype!(Int));
+    //     vt2.set_binding_type(1, &vtype!(Int));
+    //     vt3.set_binding_type(1, &vtype!(Int));
+    //     vt4.set_binding_type(1, &vtype!(Int));
+    //
+    //     assert_eq!(vt1, vtype!(Pos));
+    //     assert_eq!(vt2, vtype!(Int));
+    //     assert_eq!(vt3, vtype!(Any(2)));
+    //     assert_eq!(vt3.get_binding(), Some(2));
+    //     assert_eq!(vt4, vtype!([Int]));
+    // }
 
     #[test]
     fn test_get_depth() {

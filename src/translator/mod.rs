@@ -2,7 +2,8 @@ extern crate tree_sitter;
 extern crate tree_sitter_vinx;
 
 mod automata;
-mod type_constraints;
+// mod type_constraints;
+mod constraints;
 mod word;
 mod signature;
 mod error;

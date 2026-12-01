@@ -2,7 +2,7 @@ use std::{fmt::Display, vec};
 
 use image::Rgb;
 
-use crate::{context, translator::{self, Sequence, SequenceValue, ast, error::{CompilationError, Location}, type_constraints::TypeConstraints, word::Word}, variable::{Position, Variable, VariableType, VariableValue}};
+use crate::{context, translator::{self, Sequence, SequenceValue, ast::{self, Expr, sequence::Keyword}, constraints::{Constraints, Interpretation}, error::{CompilationError, Location}, word::Word}, variable::{Position, Variable, VariableType, VariableValue}};
 use crate::context::Context;
 
 use super::parser::Parser;
@@ -22,213 +22,108 @@ pub enum Expression {
     Call(Call),
 }
 
-// expression interpretation
-#[derive(Debug, Clone, Eq)]
-pub struct ExprInt {
-    pub expr_type: Option<VariableType>,
-    pub constraint: TypeConstraints,
-}
-
-impl PartialEq for ExprInt {
-    fn eq(&self, other: &Self) -> bool {
-        match (&self.expr_type, &other.expr_type) {
-            (Some(t1), Some(t2)) => t1.strictly_matches(t2) && self.constraint == other.constraint,
-            (None, None) => self.constraint == other.constraint,
-            _ => false
-        }
-    }
-}
-
-impl ExprInt {
-    pub fn constant(t: VariableType) -> Self {
-        Self { expr_type: Some(t), constraint: TypeConstraints::new() }
-    }
-
-    pub fn new(constraint: TypeConstraints, t: Option<VariableType>) -> Self {
-        Self { expr_type: t, constraint }
-    }
-
-    pub fn get_with_type(self) -> (TypeConstraints, VariableType) {
-        (self.constraint, self.expr_type.unwrap())
-    }
-}
-
 impl Parser {
     /// Get expression interpretations: returns the list mapping types of ambiguous parameters (given by TypeConstraints) into the optional expression type.
-    pub fn get_expression_interpretations(&mut self, expr: &ast::Expr) -> Vec<ExprInt> {
+    pub fn get_expression_interpretations(&self, expr: &ast::Expr, constraints: Constraints) -> Vec<Interpretation> {
         match expr {
-            ast::Expr::Value(term) => self.get_term_interpretations(term),
-            ast::Expr::Call(call) => self.get_call_interpretations(call),
+            ast::Expr::Value(term) => self.get_term_interpretations(term, constraints),
+            ast::Expr::Call(call) => self.get_call_interpretations(call, constraints),
         }
     }
 
-    fn get_term_interpretations(&mut self, term: &ast::Term) -> Vec<ExprInt> {
-        match term {
-            ast::Term::Direction(_) => vec![ExprInt::constant(VariableType::Direction)],
-            ast::Term::Number(_) => vec![ExprInt::constant(VariableType::Int)],
-            ast::Term::Color(_) => vec![ExprInt::constant(VariableType::Color)],
-            ast::Term::Effect(_) => vec![ExprInt::constant(VariableType::Effect)],
-            ast::Term::String(_) => vec![ExprInt::constant(VariableType::String)],
-            ast::Term::Position((x, y)) => {
-                let int = ExprInt::constant(VariableType::Int);
-                let x = self.get_expression_interpretations_matching(x, &int);
-                let y = self.get_expression_interpretations_matching(y, &int);
-                let mut ints = vec![];
-                for x_int in x {
-                    let x_constraint = &x_int.constraint;
-                    for y_int in y.clone() {
-                        let y_constraint = y_int.constraint.clone();
-                        let Some(constraint) = x_constraint.clone().intersect(y_constraint) else {
-                            continue;
-                        };
-                        ints.push(ExprInt::new(constraint, Some(VariableType::Pos)));
-                    }
+    fn get_term_interpretations(&self, term: &ast::Term, constraints: Constraints) -> Vec<Interpretation> {
+        match &term.value {
+            ast::TermValue::Direction(_) => vec![Interpretation::new(constraints, Some(VariableType::Direction))],
+            ast::TermValue::Number(_) => vec![Interpretation::new(constraints, Some(VariableType::Int))],
+            ast::TermValue::Color(_) => vec![Interpretation::new(constraints, Some(VariableType::Color))],
+            ast::TermValue::Effect(_) => vec![Interpretation::new(constraints, Some(VariableType::Effect))],
+            ast::TermValue::String(_) => vec![Interpretation::new(constraints, Some(VariableType::String))],
+            ast::TermValue::Position((x, y)) => {
+                let x_ints: Vec<Interpretation> = self.get_expression_interpretations(x, constraints)
+                    .into_iter().filter(|i| if let Some(t) = &i.result { t.is_assignable_to(&VariableType::Int) } else { false } )
+                    .collect();
+
+                let mut out: Vec<Interpretation> = vec![];
+                for i in x_ints {
+                    let y_ints: Vec<Interpretation> = self.get_expression_interpretations(y, i.constraints)
+                        .into_iter().filter(|i| if let Some(t) = &i.result { t.is_assignable_to(&VariableType::Int) } else { false } )
+                        .collect();
+                    let mut ints = y_ints.into_iter()
+                        .map(|mut i| { i.result = Some(VariableType::Pos); i })
+                        .collect();
+                    out.append(&mut ints);
                 }
-                ints
+                out
             }
-            ast::Term::Expression(e) => self.get_expression_interpretations(e),
-            ast::Term::Variable((name, _)) => {
+            ast::TermValue::Expression(e) => self.get_expression_interpretations(e, constraints),
+            ast::TermValue::Variable(name) => {
                 match self.context.get_variable(name) {
-                    Some(val) => vec![ExprInt::constant(val.get_type())],
+                    Some(val) => vec![Interpretation::new(constraints, Some(val.get_type()))],
                     None => panic!("error: expected var `{name}` to be defined"), // TODO: friendlify
                 }
             }
-            ast::Term::Vector(exprs) => {
+            ast::TermValue::Vector(exprs) => {
                 if exprs.len() == 0 {
                     todo!("empty arrays");
                 }
-                // TODO: use the previous constraints to trim all future ones (with new function
-                // consuming the current constraint)
-                let expression_interpretations: Vec<Vec<ExprInt>> = exprs
-                    .iter()
-                    .map(|e| self.get_expression_interpretations(e))
+
+                let first_elem_interpretations: Vec<Interpretation> = self.get_expression_interpretations(&exprs[0], constraints)
+                    .into_iter().filter(|i| i.result.is_some())
                     .collect();
-
-                let elem_id = self.new_unresolved_variable();
-                let default_interpretation = (TypeConstraints::new(), VariableType::Any(elem_id));
-                let interpretations = self.infer_vec_interpretations_rec(default_interpretation, &expression_interpretations);
-
-                self.resolve_variables(1);
-                return interpretations;
-            }
-        }
-    }
-
-    fn get_expression_interpretations_matching(&mut self, expr: &ast::Expr, int: &ExprInt) -> Vec<ExprInt> {
-        match expr {
-            ast::Expr::Value(term) => self.get_term_interpretations_matching(term, int),
-            ast::Expr::Call(call) => self.get_call_interpretations_matching(call, int),
-        }
-    }
-
-    /// Prerequisity: type of int is set (not None)
-    fn get_constant_term_interpretations_matching(&mut self, int: &ExprInt, constant_expression_type: VariableType) -> Vec<ExprInt> {
-        let (constr, t) = int.clone().get_with_type();
-        if constant_expression_type.is_assignable_to(&t) {
-            vec![ExprInt::new(constr, Some(constant_expression_type))]
-        } else {
-            vec![]
-        }
-    }
-
-    fn get_term_interpretations_matching(&mut self, term: &ast::Term, int: &ExprInt) -> Vec<ExprInt> {
-        if int.expr_type.is_none() {
-            return vec![]
-        }
-        match term {
-            ast::Term::Expression(e) => self.get_expression_interpretations_matching(e, int),
-            ast::Term::Variable((name, _)) => {
-                let (mut constr, t) = int.clone().get_with_type();
-                let Some(val) = self.context.get_variable(name) else {
-                    panic!("error: expected var `{name}` to be defined")
-                };
-                let val_type = val.get_type();
-                // check if var is ambiguous => constrained
-                if let Some(binding) = val_type.get_binding() {
-                    if !constr.intersect_var(binding, &t) { // we are enforcing the type of this
-                                                            // variable to be the expected type
-                        return vec![]
-                    }
-                    let val_type = constr.at(binding);
-                    vec![ExprInt::new(constr, Some(val_type))]
-                } else {
-                    let Some(type_prod) = val.get_type().intersect(&t) else {
-                        return vec![]
-                    };
-                    vec![ExprInt::new(constr, Some(type_prod))]
-                }
-            }
-            ast::Term::Vector(_exprs) => todo!(),
-            ast::Term::Direction(_) => self.get_constant_term_interpretations_matching(int, VariableType::Direction),
-            ast::Term::Number(_) => self.get_constant_term_interpretations_matching(int, VariableType::Int),
-            ast::Term::Color(_) => self.get_constant_term_interpretations_matching(int, VariableType::Color),
-            ast::Term::Effect(_) => self.get_constant_term_interpretations_matching(int, VariableType::Effect),
-            ast::Term::String(_) => self.get_constant_term_interpretations_matching(int, VariableType::String),
-            ast::Term::Position(_) => todo!("position interpretation: ensure that both expression evaluate to a number"),
-        }
-    }
-
-    fn infer_vec_interpretations_rec(&self, current: (TypeConstraints, VariableType), rest: &[Vec<ExprInt>]) -> Vec<ExprInt> {
-        let (cur_int, cur_ret) = current;
-        if rest.is_empty() {
-            return vec![ExprInt::new(cur_int, Some(cur_ret))];
-        }
-        let mut interpretations = vec![];
-        for int in &rest[0] {
-            let Some(ret) = &int.expr_type else { continue; };
-            let new_ret = ret.intersect(&cur_ret);
-            if new_ret.is_none() { continue; }
-            let Some(prod) = cur_int.clone().intersect(int.constraint.clone()) else { continue; };
-            // ufff, this is ugly... we need to pass (TC, Type) to contains, but (TC, Type?) to the
-            // next call, so we reassign next
-            let next = ExprInt::new(prod, new_ret);
-            if interpretations.contains(&next) { continue; }
-            // let (prod, new_ret) = next;
-            // let next = (prod, new_ret.unwrap());
-            interpretations.append(&mut self.infer_vec_interpretations_rec(next.get_with_type(), &rest[1..]));
-        }
-        interpretations
-    }
-
-    fn get_call_interpretations(&mut self, call: &ast::Sequence) -> Vec<ExprInt> {
-        self.get_call_interpretations_rec(Sequence::new(Location::default()), TypeConstraints::new(), call)
-    }
-
-    fn get_call_interpretations_rec(&mut self, mut cur_seq: Sequence, cur_int: TypeConstraints, rest: &[(ast::sequence::Word, ast::Range)]) -> Vec<ExprInt> {
-        if rest.is_empty() {
-            match self.automaton.run(cur_seq.get()) {
-                Some(s) => {
-                    let types: Vec<VariableType> = cur_seq.get_types().iter().map(|&t| {let x = t.clone(); x}).collect();
-                    let t = s.get_return_type(&types);
-                    return vec![ExprInt::new(cur_int, t)]
-                }
-                None => return vec![]
-            }
-        }
-        match &rest[0].0 {
-            ast::sequence::Word::Keyword(word) => {
-                cur_seq.push(Word::Keyword(word.clone()));
-                return self.get_call_interpretations_rec(cur_seq, cur_int, &rest[1..])
-            }
-            ast::sequence::Word::Value(term) => {
-                let tmp_id = self.new_unresolved_variable();
-                let term_constraint = ExprInt::new(cur_int, Some(VariableType::Any(tmp_id)));
-                let term_ints = self.get_term_interpretations_matching(term, &term_constraint);
-                self.resolve_variables(1);
                 let mut out = vec![];
-                for int in term_ints {
-                    let (next_int, param_type) = int.get_with_type();
-                    let mut next_seq = cur_seq.clone();
-                    next_seq.push(Word::Type(param_type));
-                    out.append(&mut self.get_call_interpretations_rec(next_seq, next_int, &rest[1..]));
+                for i in first_elem_interpretations {
+                    out.append(&mut self.infer_vec_interpretations_rec(i, &exprs[1..]));
                 }
                 out
             }
         }
     }
 
-    fn get_call_interpretations_matching(&self, call: &ast::Sequence, int: &ExprInt) -> Vec<ExprInt> {
-        todo!()
+    fn infer_vec_interpretations_rec(&self, mut current: Interpretation, exprs: &[Expr]) -> Vec<Interpretation> {
+        if exprs.is_empty() {
+            // current now holds just the info about the element, so we need to update it to the vector
+            current.result = current.result.map(|t| t.wrapped_to_depth(1));
+            return vec![current]
+        }
+        let Some(current_elem_type) = current.result else { panic!() };
+        let next_elem_interpretations = self.get_expression_interpretations(&exprs[0], current.constraints);
+        let mut out = vec![];
+        for mut i in next_elem_interpretations {
+            let Some(i_elem) = &i.result else { continue };
+            // TODO: not intersect but union / soft intersect
+            // FIXME FIXME oh nooo this will be hard... but when we have just a simple type system
+            // it acts the same. we need to think whether to have only homovectors
+            if !i.constraints.intersect_types(&i_elem, &current_elem_type) { continue } //
+            out.append(&mut self.infer_vec_interpretations_rec(i, &exprs[1..]));
+        }
+        out
+    }
+
+    fn get_call_interpretations(&self, call: &ast::Sequence, constraints: Constraints) -> Vec<Interpretation> {
+        self.get_call_interpretations_rec(Sequence::new(self.get_location(&call.into())), constraints, call)
+    }
+
+    fn get_call_interpretations_rec(&self, mut cur_seq: Sequence, constraints: Constraints, rest: &[ast::sequence::Word]) -> Vec<Interpretation> {
+        if rest.is_empty() {
+            return self.automaton.get_interpretations(cur_seq.get(), constraints)
+        }
+        let w = &rest[0];
+        match w {
+            ast::sequence::Word::Keyword(k) => {
+                cur_seq.push(Word::Keyword(k.0.clone()));
+                return self.get_call_interpretations_rec(cur_seq, constraints, &rest[1..])
+            }
+            ast::sequence::Word::Value(term) => {
+                let mut out: Vec<Interpretation> = vec![];
+                for int in self.get_term_interpretations(term, constraints.clone()) {
+                    let Some(t) = &int.result else { continue };
+                    let mut seq = cur_seq.clone();
+                    seq.push(Word::Type(t.clone()));
+                    out.append(&mut self.get_call_interpretations_rec(seq, int.constraints, &rest[1..]));
+                }
+                out
+            }
+        }
     }
 
     pub fn parse_expression(&self, val: &ast::Expr) -> Result<Expression, CompilationError> {
@@ -236,39 +131,40 @@ impl Parser {
             ast::Expr::Call(sequence) =>
                 self.parse_call_expression(sequence).map(|call| Expression::Call(call)),
             ast::Expr::Value(term) => 
-                self.parse_static_expression(term),
+                self.parse_term_expression(term),
         }
     }
 
-    fn parse_static_expression(&self, val: &ast::Term) -> Result<Expression, CompilationError> {
-        match val {
-            ast::Term::Expression(expr) => self.parse_expression(expr),
-            ast::Term::Variable(name) => {
-                let var_value = self.get_variable_value(name)?;
-                Ok(Expression::Variable(Variable::Named(name.0.clone(), var_value.get_type())))
+    pub fn parse_term_expression(&self, term: &ast::Term) -> Result<Expression, CompilationError> {
+        match &term.value {
+            ast::TermValue::Expression(expr) => self.parse_expression(expr),
+            ast::TermValue::Variable(name) => {
+                let var_value = self.get_variable_value(name, term.into())?;
+                Ok(Expression::Variable(Variable::Named(name.clone(), var_value.get_type())))
             }
-            ast::Term::Number(n) => Ok(Expression::Constant(VariableValue::Int(*n as i32))),
-            ast::Term::Color(c) => Ok(Expression::Constant(VariableValue::Color(Rgb([c.0,c.1,c.2])))),
-            ast::Term::Effect(e) => Ok(Expression::Constant(VariableValue::Effect(*e))),
-            ast::Term::String(s) => Ok(Expression::Constant(VariableValue::String(s.clone()))),
-            ast::Term::Direction(d) => Ok(Expression::Constant(VariableValue::Direction(*d))),
-            ast::Term::Position((x, y)) => {
+            ast::TermValue::Number(n) => Ok(Expression::Constant(VariableValue::Int(*n as i32))),
+            ast::TermValue::Color(c) => Ok(Expression::Constant(VariableValue::Color(Rgb([c.0,c.1,c.2])))),
+            ast::TermValue::Effect(e) => Ok(Expression::Constant(VariableValue::Effect(*e))),
+            ast::TermValue::String(s) => Ok(Expression::Constant(VariableValue::String(s.clone()))),
+            ast::TermValue::Direction(d) => Ok(Expression::Constant(VariableValue::Direction(*d))),
+            ast::TermValue::Position((x, y)) => {
                 let x = self.parse_expression(x)?;
                 x.expect_type(VariableType::Int);
                 let y = self.parse_expression(y)?;
                 y.expect_type(VariableType::Int);
                 Ok(Expression::Position(Box::new(x), Box::new(y)))
             }
-            ast::Term::Vector(values) => {
+            ast::TermValue::Vector(values) => {
                 let mut v: Vec<Expression> = Vec::new();
                 let mut vec_type = VariableType::Any(0);
                 for expr in values {
                     let elem = self.parse_expression(expr)?;
-                    let Some(new_vec_type) = vec_type.intersect(&elem.get_type_unchecked()) else {
-                        return Err(CompilationError::HeterogenousVector(v[0].clone(), elem));
-                    };
-                    vec_type = new_vec_type;
-                    v.push(elem);
+                    todo!();
+                    // let Some(new_vec_type) = vec_type.intersect(&elem.get_type_unchecked()) else {
+                    //     return Err(CompilationError::HeterogenousVector(v[0].clone(), elem));
+                    // };
+                    // vec_type = new_vec_type;
+                    // v.push(elem);
                 }
                 Ok(Expression::Vector(v, vec_type))
             }
@@ -279,10 +175,10 @@ impl Parser {
         let mut params = vec![];
         let mut sequence = translator::Sequence::new(self.get_location(&seq.into()));
         for w in seq {
-            match &w.0 {
-                ast::sequence::Word::Keyword(k) => sequence.push(Word::Keyword(k.clone())),
+            match &w {
+                ast::sequence::Word::Keyword(k) => sequence.push(Word::Keyword(k.0.clone())),
                 ast::sequence::Word::Value(v) => {
-                    let expr = self.parse_static_expression(v)?;
+                    let expr = self.parse_term_expression(v)?;
                     sequence.push(Word::Type(expr.get_type_unchecked()));
                     params.push(expr);
                 }
@@ -300,8 +196,7 @@ impl Expression {
             Self::Vector(_, t) => t.clone(),
             Self::Position(_, _) => VariableType::Pos,
             Self::Variable(var) => var.get_type(),
-            Self::Call(c) => c.get_return_type().unwrap(), // TODO: think about if this is only
-                                                           // called safely
+            Self::Call(c) => c.get_return_type().unwrap(),
         }
     }
 
@@ -448,39 +343,206 @@ impl Call {
 
 #[cfg(test)]
 mod tests {
-    use crate::{translator::ast::{Expr, Term}, variable::Direction};
+    use crate::{event::{Func, OperationTemplate, builtins::Builtin}, translator::{ast::{AstNode, Event, EventValue, macros::ast}, automata::Automaton, constraints::expectation::validate, file_manager::FileManager}};
+    use crate::{builtins, vtype, exp};
 
     use super::*;
 
+    // #[test]
+    // fn test_get_term_interpretations() {
+    //     let mut parser = Parser::placeholder();
+    //     let value = TermValue::Direction(Direction::Up);
+    //     let term = Term { value, range: Range::default() };
+    //     let ints = parser.get_term_interpretations(&term);
+    //     assert_eq!(ints.len(), 1);
+    //     let int = &ints[0];
+    //     assert_eq!(int.return_type, Some(VariableType::Direction));
+    //     assert!(int.constraint.is_empty());
+    //     //
+    //     let value = TermValue::Number(420);
+    //     let term = Term { value, range: Range::default() };
+    //     let ints = parser.get_term_interpretations(&term);
+    //     assert_eq!(ints.len(), 1);
+    //     let int = &ints[0];
+    //     assert_eq!(int.return_type, Some(VariableType::Int));
+    //     assert!(int.constraint.is_empty());
+    //     //
+    //     let value = TermValue::String("a".into());
+    //     let term = Term { value, range: Range::default() };
+    //     let ints = parser.get_term_interpretations(&term);
+    //     assert_eq!(ints.len(), 1);
+    //     let int = &ints[0];
+    //     assert_eq!(int.return_type, Some(VariableType::String));
+    //     assert!(int.constraint.is_empty());
+    //     //
+    //     let value = TermValue::Color((0,0,0));
+    //     let term = Term { value, range: Range::default() };
+    //     let ints = parser.get_term_interpretations(&term);
+    //     assert_eq!(ints.len(), 1);
+    //     let int = &ints[0];
+    //     assert_eq!(int.return_type, Some(VariableType::Color));
+    //     assert!(int.constraint.is_empty());
+    // }
+
+    // #[test]
+    // fn test_var_interpretations() {
+    //     let mut parser = Parser::placeholder();
+    //     parser.parse_raw_contents("
+    //       $x := 1;
+    //       $y := left;
+    //       $z := blue;
+    //     ".into()).unwrap();
+    //     let test_var = |parser: &mut Parser, var: &str, t: VariableType| {
+    //         let term = Term { value: TermValue::Variable(var.to_string()), range: Range::default() };
+    //         let ints = parser.get_term_interpretations(&term);
+    //         assert_eq!(ints.len(), 1);
+    //         let int = &ints[0];
+    //         assert_eq!(int.return_type, Some(t));
+    //         assert!(int.constraint.is_empty());
+    //     };
+    //
+    //     test_var(&mut parser, "$x", VariableType::Int);
+    //     test_var(&mut parser, "$y", VariableType::Direction);
+    //     test_var(&mut parser, "$z", VariableType::Color);
+    //
+    //     let t = VariableType::Any(parser.new_unresolved_variable());
+    //     parser.context.add_variable("$a".to_string(), t.default());
+    //     test_var(&mut parser, "$a", t);
+    // }
+
+    // helper builtin function
+    fn nop(_context: &mut dyn context::Context, _params: &mut Vec<Variable>) -> Option<VariableValue> {
+        None
+    }
+
+    fn custom_builtins_parser() -> Parser {
+        let mut aut = Automaton::new();
+
+        let builtins: &[(Sequence, Option<VariableType>, Builtin)] = &builtins!(
+            ((Any(0))) => VariableType::Any(0), nop;
+            (Int plus Int) => VariableType::Int, nop;
+            ([Int] plus Int) => vtype!([Int]), nop;
+            (top [Any(0)]) => vtype!(Any(0)), nop;
+            (shuffle [Any(0)] (Any(0))) => vtype!([Any(0)]), nop;
+            (shuffle [Any(0)] [Any(0)]) => vtype!([Any(0)]), nop;
+            (evolve Int) => vtype!(Pos), nop;
+            (evolve (Any(0))) => vtype!([Any(0)]), nop;
+            (devolve [Any(0)]) => vtype!((Any(0))), nop;
+            (devolve Pos) => vtype!(Int), nop;
+        );
+        let mut ops = vec![];
+        for (i,(seq,ret,op)) in builtins.into_iter().enumerate() {
+            let op = OperationTemplate::from_builtin(i, seq.clone(), Func::Builtin(*op), ret.clone());
+            if !aut.register(seq.clone(), SequenceValue::Operation(op.clone())) {
+                panic!("error: union did not create any new states");
+            }
+            ops.push(op);
+        }
+        Parser::__new(aut, FileManager::placeholder(), ops, vec![])
+    }
+
+    fn get_expr(source_code: &str) -> Expr {
+        let AstNode::Event(Event { value: EventValue::Operation(expr), range: _ }) = &ast!(source_code).nodes[0] else { panic!() };
+        expr.clone()
+    }
+
+    fn new_variable(parser: &mut Parser, name: &str) {
+        let t = VariableType::Any(parser.new_unresolved_variable());
+        assert!(parser.context.add_variable(name.to_string(), t.default()));
+    }
+
     #[test]
-    fn test_get_term_interpretations() {
-        let mut parser = Parser::placeholder();
-        let term = Term::Direction(Direction::Up);
-        let ints = parser.get_term_interpretations(&term);
-        assert_eq!(ints.len(), 1);
-        let int = &ints[0];
-        assert_eq!(int.expr_type, Some(VariableType::Direction));
-        assert!(int.constraint.is_empty());
-        //
-        let term = Term::Number(420);
-        let ints = parser.get_term_interpretations(&term);
-        assert_eq!(ints.len(), 1);
-        let int = &ints[0];
-        assert_eq!(int.expr_type, Some(VariableType::Int));
-        assert!(int.constraint.is_empty());
-        //
-        let term = Term::String("a".into());
-        let ints = parser.get_term_interpretations(&term);
-        assert_eq!(ints.len(), 1);
-        let int = &ints[0];
-        assert_eq!(int.expr_type, Some(VariableType::String));
-        assert!(int.constraint.is_empty());
-        //
-        let term = Term::Color((0,0,0));
-        let ints = parser.get_term_interpretations(&term);
-        assert_eq!(ints.len(), 1);
-        let int = &ints[0];
-        assert_eq!(int.expr_type, Some(VariableType::Color));
-        assert!(int.constraint.is_empty());
+    fn test_call_interpretations() {
+        let mut parser = custom_builtins_parser();
+        let a0 = "$a0";
+        let a1 = "$a1";
+        new_variable(&mut parser, a0);
+        new_variable(&mut parser, a1);
+        let constraints = Constraints::new(parser._unresolved_parameter_types);
+
+        let Expr::Call(call) = get_expr("$a0 plus $a1;") else { panic!() };
+        let ints = parser.get_call_interpretations(&call, constraints.clone());
+        validate(ints, vec![
+            exp!((0 == 1 == Int) => Int),
+            exp!((0 == [1] == [Int]) => [Int]),
+        ]);
+
+        let Expr::Call(call) = get_expr("$a0 plus ($a1 plus (1 plus 2));") else { panic!() };
+        let ints = parser.get_call_interpretations(&call, constraints.clone());
+        validate(ints, vec![
+            exp!((0 == 1 == Int) => Int),
+            exp!((0 == [1] == [Int]) => [Int]),
+        ]);
+
+        let Expr::Call(call) = get_expr("$a0 plus (top (top $a1));") else { panic!() };
+        let ints = parser.get_call_interpretations(&call, constraints.clone());
+        validate(ints, vec![
+            exp!(([[0]] == 1 == [[Int]]) => Int),
+            exp!(([0] == 1 == [[Int]]) => [Int]),
+        ]);
+
+        // this is really hard to understand but it should be correct
+        let Expr::Call(call) = get_expr("shuffle (devolve $a0) (evolve $a1);") else { panic!() };
+        let ints = parser.get_call_interpretations(&call, constraints.clone());
+        validate(ints, vec![
+            exp!((0 == [[Pos]]) && (1 == Int) => [Pos]),
+            exp!((0 == [[1]]) => [1]),
+            exp!((0 == [[[1]]]) => [[1]]),
+        ]);
+    }
+
+    #[test]
+    fn test_vec_interpretations() {
+        let mut parser = custom_builtins_parser();
+        let a0 = "$a0";
+        let a1 = "$a1";
+        new_variable(&mut parser, a0);
+        new_variable(&mut parser, a1);
+        let constraints = Constraints::new(parser._unresolved_parameter_types);
+
+        let Expr::Value(v) = get_expr("[1, 2, 3];") else { panic!() };
+        let ints = parser.get_term_interpretations(&v, constraints.clone());
+        validate(ints, vec![
+            exp!(=> [Int]),
+        ]);
+
+        let Expr::Value(v) = get_expr("[1, \"a\"];") else { panic!() };
+        let ints = parser.get_term_interpretations(&v, constraints.clone());
+        validate(ints, vec![ ]); // no ints
+
+        let Expr::Value(v) = get_expr("[1 plus 1, $a0 plus 2, $a1 plus 3];") else { panic!() };
+        let ints = parser.get_term_interpretations(&v, constraints.clone());
+        validate(ints, vec![
+            exp!((0 == 1 == Int) => [Int]),
+        ]);
+
+        let Expr::Value(v) = get_expr("[top $a0, $a0 plus $a1, shuffle $a0 $a1];") else { panic!() };
+        let ints = parser.get_term_interpretations(&v, constraints.clone());
+        validate(ints, vec![
+            exp!((0 == [1] == [Int]) => [[Int]]),
+        ]);
+    }
+
+
+    #[test]
+    fn test_pos_interpretations() {
+        let mut parser = custom_builtins_parser();
+        let a0 = "$a0";
+        let a1 = "$a1";
+        new_variable(&mut parser, a0);
+        new_variable(&mut parser, a1);
+        let constraints = Constraints::new(parser._unresolved_parameter_types);
+
+        let Expr::Value(v) = get_expr("(1,2);") else { panic!() };
+        let ints = parser.get_term_interpretations(&v, constraints.clone());
+        validate(ints, vec![
+            exp!(=> Pos),
+        ]);
+
+        let Expr::Value(v) = get_expr("($a0 plus $a1, $a0 plus $a1);") else { panic!() };
+        let ints = parser.get_term_interpretations(&v, constraints.clone());
+        validate(ints, vec![
+            exp!((0 == 1 == Int) => Pos),
+        ]);
     }
 }

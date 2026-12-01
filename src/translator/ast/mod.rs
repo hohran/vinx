@@ -1,23 +1,20 @@
 mod ast;
 mod typ;
-mod value;
-mod file_load;
-pub mod sequence;
+mod expr;
 pub mod signature;
 mod action;
 pub mod definition;
 mod var_definition;
 mod builder;
 mod range;
-mod macros;
+pub mod macros;
 
 pub use ast::{Ast, AstNode};
 pub use signature::{Signature, Iterator};
-pub use action::{Action, Trigger, Unit, Event};
+pub use action::{Action, Trigger, Unit, Event, EventValue};
 pub use definition::Definition;
 pub use var_definition::{VarDefinition,Assignment};
-pub use sequence::Sequence;
-pub use value::{Term, Expr};
+pub use expr::{sequence, Sequence, Term, TermValue, Expr};
 pub use range::Range;
 pub use typ::Type;
 

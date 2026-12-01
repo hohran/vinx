@@ -1,11 +1,11 @@
-use crate::translator::ast::Event;
+use super::*;
 
-use super::{Action, Definition, AstBuilder};
+use crate::translator::ast::Event;
 
 pub enum AstNode {
     Action(Action),
-    Definition(Definition), // TODO: test
-    Event(Event), // TODO: test
+    Definition(Definition),
+    Event(Event),
 }
 
 pub struct Ast {

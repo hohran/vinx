@@ -48,6 +48,7 @@ impl Word {
 
 impl Display for Word {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        
         match self {
             Word::Keyword(k) => { write!(f, "{k}") }
             Word::Type(t) => { write!(f, "{t}") }
@@ -60,22 +61,22 @@ impl Display for Word {
 ///  * types are corresponding to options in `VariableType`, case-sensitive
 #[macro_export]
 macro_rules! word {
-    ( [ $($x:tt)+ ] ) => { Word::Type(VariableType::Vec(Box::new(vtype!($($x)+)))) };
-    ( Int ) => { Word::Type(VariableType::Int) };
-    ( Pos ) => { Word::Type(VariableType::Pos) };
-    ( Color ) => { Word::Type(VariableType::Color) };
-    ( Direction ) => { Word::Type(VariableType::Direction) };
-    ( Effect ) => { Word::Type(VariableType::Effect) };
-    ( Image ) => { Word::Type(VariableType::Image) };
-    ( Structure ( $i:expr ) ) => { Word::Type(VariableType::Structure($i)) };
-    ( Any ( $i:expr ) ) => { Word::Type(VariableType::Any($i)) };
-    ( Rectangle ) => { Word::Type(VariableType::Rectangle) };
-    ( Column ) => { Word::Type(VariableType::Column) };
-    ( Row ) => { Word::Type(VariableType::Row) };
-    ( ( $($x:tt)+ ) ) => { word!($($x)+) };
-    ( String ) => { Word::Type(VariableType::String) };
-    ( $x:ident ) => { Word::Keyword(stringify!($x).to_string()) };
-    ( $x:expr ) => { Word::Keyword($x.to_string()) };
+    ( [ $($x:tt)+ ] ) => { crate::translator::Word::Type(VariableType::Vec(Box::new($crate::vtype!($($x)+)))) };
+    ( Int ) => { crate::translator::Word::Type(VariableType::Int) };
+    ( Pos ) => { crate::translator::Word::Type(VariableType::Pos) };
+    ( Color ) => { crate::translator::Word::Type(VariableType::Color) };
+    ( Direction ) => { crate::translator::Word::Type(VariableType::Direction) };
+    ( Effect ) => { crate::translator::Word::Type(VariableType::Effect) };
+    ( Image ) => { crate::translator::Word::Type(VariableType::Image) };
+    ( Structure ( $i:expr ) ) => { crate::translator::Word::Type(VariableType::Structure($i)) };
+    ( Any ( $i:expr ) ) => { crate::translator::Word::Type(VariableType::Any($i)) };
+    ( Rectangle ) => { crate::translator::Word::Type(VariableType::Rectangle) };
+    ( Column ) => { crate::translator::Word::Type(VariableType::Column) };
+    ( Row ) => { crate::translator::Word::Type(VariableType::Row) };
+    ( ( $($x:tt)+ ) ) => { $crate::word!($($x)+) };
+    ( String ) => { crate::translator::Word::Type(VariableType::String) };
+    ( $x:ident ) => { crate::translator::Word::Keyword(stringify!($x).to_string()) };
+    ( $x:expr ) => { crate::translator::Word::Keyword($x.to_string()) };
 }
 
 #[cfg(test)]

@@ -1,25 +1,10 @@
 use std::fmt::Display;
 
 use super::{Word, StructureTemplate};
-use crate::{context, event::OperationTemplate, translator::{Signature, error::Location, parser::Expression}, variable::{Variable, VariableType, VariableValue}};
+use crate::{context, event::OperationTemplate, translator::{Signature, error::Location, parser::Expression}, variable::{VariableType, VariableValue}};
 
 pub type OperationId = usize;
 pub type StructureId = usize;
-
-// #[derive(Clone,Eq,PartialEq,Debug,Copy,Hash)]
-// pub enum SequenceType {
-//     Operation,
-//     Structure,
-// }
-//
-// impl SequenceType {
-//     pub fn to_value(self, id: usize) -> SequenceValue {
-//         match self {
-//             Self::Operation => SequenceValue::Operation(id),
-//             Self::Structure => SequenceValue::Structure(id),
-//         }
-//     }
-// }
 
 // TODO: refactor
 #[derive(Clone,PartialEq,Debug)]
@@ -29,31 +14,40 @@ pub enum SequenceValue {
 }
 
 impl SequenceValue {
-    /// Return a variable type of given sequence value.
-    /// This type can be ambiguous! For this reason, this function is named the way it is.
-    ///
-    /// For example for operation:
-    /// `top $vec`, where $vec: [Any(0)], the return type would be `Any(0)`
-    ///
-    /// To have a concrete return type, you need to instantiate the operation with parameters first,
-    /// to be able to infer it.
-    /// Structure should always return the concrete type.
-    pub fn get_general_return_type(&self) -> VariableType {
+    // /// Return a variable type of given sequence value.
+    // /// This type can be ambiguous! For this reason, this function is named the way it is.
+    // ///
+    // /// For example for operation:
+    // /// `top $vec`, where $vec: [Any(0)], the return type would be `Any(0)`
+    // ///
+    // /// To have a concrete return type, you need to instantiate the operation with parameters first,
+    // /// to be able to infer it.
+    // /// Structure should always return the concrete type.
+    // pub fn get_general_return_type(&self, constraints: &TypeConstraints) -> Option<VariableType> {
+    //     match self {
+    //         SequenceValue::Operation(op) => {
+    //             op.get_return_type().map(|t| {
+    //                 if let Some(binding) = t.get_binding() { 
+    //                     constraints.at(binding)
+    //                         .wrapped_to_depth(t.get_depth()) 
+    //                 } else { t.clone() }
+    //             })
+    //         }
+    //         SequenceValue::Structure(s) => Some(VariableType::Structure(s.get_id())),
+    //     }
+    // }
+
+    pub fn get_return_type_new(&self) -> Option<VariableType> {
         match self {
-            SequenceValue::Operation(op) => {
-                let Some(ret) = op.get_return_type() else {
-                    panic!("no return type for: {}", op.get_signature_sequence());
-                };
-                ret.clone()
-            }
-            SequenceValue::Structure(s) => VariableType::Structure(s.get_id()),
+            SequenceValue::Operation(op) => op.get_return_type().cloned(),
+            SequenceValue::Structure(s) => Some(VariableType::Structure(s.get_id())),
         }
     }
 
     pub fn get_return_type(&self, params: &Vec<VariableType>) -> Option<VariableType> {
         match self {
             SequenceValue::Operation(op) => {
-                op.___compute_return_type(params)
+                op.compute_return_type(params)
             }
             SequenceValue::Structure(s) => Some(VariableType::Structure(s.get_id())),
         }
@@ -123,6 +117,23 @@ impl Sequence {
         self.0
     }
 
+    /// Make the bindings as small as possible.
+    /// `compare [Any(82)] with [Any(44]` -> `compare [Any(0)] with [Any(1)]`
+    /// TODO: use
+    pub fn refresh_bingins(&mut self) {
+        let mut found_bindings = vec![];
+        for w in self.0.iter_mut() {
+            let Word::Type(wt) = w else { continue; };
+            let Some(binding) = wt.get_binding_mut() else { continue; };
+            if let Some(n) = found_bindings.iter().position(|b| *b == *binding) {
+                *binding = n;
+            } else {
+                *binding = found_bindings.len();
+                found_bindings.push(*binding);
+            }
+        }
+    }
+
     /// Get word at given index
     pub fn at(&self, index: usize) -> &Word {
         &self.0[index]
@@ -149,31 +160,7 @@ impl Sequence {
         ret
     }
 
-    pub fn compute_return_type(&self, ret: &VariableType, params: &Vec<Variable>) -> VariableType {
-        if let Some(binding) = ret.get_binding() {
-            // find a parameter that has this binding
-            // take the type from passed params
-            let pos = self.get_types().iter().position(|t| t.get_binding() == Some(binding)).unwrap();
-            let type_depth = self.get_types()[pos].get_depth();
-            let mut param_type = params[pos].get_type();
-            // we need to unwrap this type to what the binding represents
-            // let's imagine that the signature is
-            // `top [Any(0)]`
-            // then we need to remove one level of depth from the passed parameter type
-            // so `top [Color]` would imply the mapping Any(0) -> Color
-            param_type = param_type.unwrap_depth(type_depth).clone();
-            // finally we wrap the variable type of the binding to the actual depth of the return type
-            // `make Any(0) a vector` with return type `[Any(0)]`
-            // would mean that whatever type of parameter is passed, we need to wrap with one level
-            // of depth.
-            param_type.wrap_depth(ret.get_depth());
-            param_type
-        } else {
-            ret.clone()
-        }
-    }
-
-    pub fn ___compute_return_type(&self, ret: &VariableType, params: &Vec<VariableType>) -> VariableType {
+    pub fn compute_return_type(&self, ret: &VariableType, params: &Vec<VariableType>) -> VariableType {
         if let Some(binding) = ret.get_binding() {
             // find a parameter that has this binding
             // take the type from passed params
@@ -257,7 +244,7 @@ impl Display for Sequence {
 #[macro_export]
 macro_rules! seq {
     ( $($x:tt)+ ) => {
-        Sequence::from(([$(word!($x)),+]).to_vec(), crate::translator::error::Location::default())
+        Sequence::from(([$($crate::word!($x)),+]).to_vec(), $crate::translator::error::Location::default())
     };
 }
 

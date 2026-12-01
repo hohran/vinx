@@ -11,7 +11,7 @@ macro_rules! get {
 
 #[allow(unused_macros)]
 macro_rules! ast {
-    ( $x:expr ) => { Ast::parse_from_contents("tmp.vinx", $x.to_string()) };
+    ( $x:expr ) => { crate::translator::ast::Ast::parse_from_contents("tmp.vinx", $x.to_string()) };
 }
 
 pub fn parse(contents: &str) -> tree_sitter::Tree {

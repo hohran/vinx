@@ -23,4 +23,9 @@ impl AstBuilder {
         let range = node.range();
         &self.source_code[range.start_byte..range.end_byte]
     }
+
+    pub fn get_comment(&self, node: &Node) -> String {
+        self.expect_node_kind(node, "comment");
+        self.get_string(node)
+    }
 }

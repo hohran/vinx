@@ -90,16 +90,12 @@ impl OperationTemplate {
         self.signature.structure_param_id.as_ref()
     }
 
-    pub fn compute_return_type(&self, params: &Vec<Variable>) -> Option<VariableType> {
+    pub fn compute_return_type(&self, params: &Vec<VariableType>) -> Option<VariableType> {
         self.result.as_ref().map(|r| self.signature.sequence.compute_return_type(r, &params))
     }
 
-    pub fn ___compute_return_type(&self, params: &Vec<VariableType>) -> Option<VariableType> {
-        self.result.as_ref().map(|r| self.signature.sequence.___compute_return_type(r, &params))
-    }
-
     pub fn instantiate(&self, params: Vec<Expression>) -> Operation {
-        let return_type = self.___compute_return_type(&params.iter().map(|expr| expr.get_type_unchecked()).collect());
+        let return_type = self.compute_return_type(&params.iter().map(|expr| expr.get_type_unchecked()).collect());
         Operation::new(params, self.effect.clone(), return_type, Stack::scope_from_members(&self.members), self.clone())
     }
 

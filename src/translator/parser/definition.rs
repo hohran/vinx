@@ -50,31 +50,31 @@ impl Parser {
     /// var_id marks the binding, if the definition happens in a operation/structure definition.
     pub fn get_var_definition(&self, var_def: &ast::VarDefinition, var_id: Option<usize>) -> Result<VarDefinition, CompilationError> {
         let name = var_def.name.clone();
+        if let Some(id) = var_id {
+            let t = VariableType::Any(id);
+            let v = t.default();
+            return Ok(VarDefinition::new(name, (t, Range::default()), Expression::Constant(v), false))
+        }
         match (&var_def.value, &var_def.typ) {
-            (Some((val,_)), Some((t,tr))) => {
+            (Some(val), Some(t)) => {
                 let expr = self.parse_expression(val)?;
-                let t = (self.parse_type(t)?, *tr);
+                let t = (self.parse_type(t)?, Range::from(t));
                 if !expr.get_type_unchecked().is_assignable_to(&t.0) {
                     return Err(CompilationError::TemporaryError(format!("type `{}` is not assignable to {}", expr.get_type_unchecked(), t.0)))
                 }
                 Ok(VarDefinition::new(name, t, expr, false))
             }
-            (Some((val,_)), None) => {
+            (Some(val), None) => {
                 let expr = self.parse_expression(val)?;
-                // let t = if let Some(binding) = var_id {
-                //     VariableType::Any(binding)
-                // } else {
-                //     let sv = self.get_sequence_value(&seq)?;
-                //     sv.get_general_return_type()
-                // };
-                // TODO: previously, we got a general return type, now a 'concrete'... think about it
-                let t = var_id.map_or(expr.get_type_unchecked(), |binding| VariableType::Any(binding));
+                let Some(t) = expr.get_type() else {
+                    panic!("error: expected expr to have result") // TODO: friendlify
+                };
                 Ok(VarDefinition::new(name, (t, Range::default()), expr, false))
             }
-            (None, Some((t,tr))) => {
-                let t = self.parse_type(t)?;
-                let expr = Expression::Constant(t.default());
-                Ok(VarDefinition::new(name, (t,*tr), expr, true))
+            (None, Some(t)) => {
+                let t = (self.parse_type(t)?, Range::from(t));
+                let expr = Expression::Constant(t.0.default());
+                Ok(VarDefinition::new(name, t, expr, true))
             }
             _ => panic!("error: variable definition without type and value")
         }
@@ -125,17 +125,17 @@ impl Parser {
             panic!("error: no return value");
         };
         let value = self.context.get_value(&expr_var).clone();
-        let old_value = self.get_variable_value(&assignment.name)?;
+        let old_value = self.get_variable_value(&assignment.name.0, assignment.name.1)?;
         if !value.is_assignable_to(old_value) {
-            return Err(CompilationError::UnexpectedType(name.clone(), value.get_type(), old_value.get_type(), self.get_location(&Range::from(assignment))));
+            return Err(CompilationError::UnexpectedType(name.clone(), value.get_type(), old_value.get_type(), self.get_location(&assignment.name.1)));
         }
         self.context.update_variable(name, value);
         Ok(())
     }
 
     pub fn parse_definition(&mut self, definition: &ast::Definition) -> Result<(), CompilationError> {
-        let structure_proof = definition.body.iter().find(|n| matches!(n, ast::definition::Statement::Definition(_)));
-        let operation_proof = definition.body.iter().find(|n| matches!(n, ast::definition::Statement::Event(_)));
+        let structure_proof = definition.body.statements.iter().find(|n| matches!(n, ast::definition::Statement::Definition(_)));
+        let operation_proof = definition.body.statements.iter().find(|n| matches!(n, ast::definition::Statement::Event(_)));
         if structure_proof.is_some() && operation_proof.is_some() {
             return Err(CompilationError::VagueDefinition(
                     self.get_location(&Range::from(&definition.signature)), // signature
@@ -144,7 +144,8 @@ impl Parser {
         }
         self.context.push_scope(); {
             if structure_proof.is_some() {
-                self.parse_structure(definition)?;
+                todo!()
+                // self.parse_structure(definition)?;
             } else {
                 self.parse_operation(definition)?;
             }
@@ -160,7 +161,7 @@ impl Parser {
         let mut has_main_iterator = false;
         for word in signature {
             match &word.0 {
-                ast::signature::Word::Keyword(k) => sequence.push(Word::Keyword(k.clone())),
+                ast::signature::Word::Keyword(k) => sequence.push(Word::Keyword(k.0.clone())),
                 ast::signature::Word::Variable(name) => {
                     let param_id = self.new_unresolved_variable();
                     sequence.push(Word::Type(VariableType::Any(param_id)));

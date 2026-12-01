@@ -4,122 +4,124 @@ use crate::context::Context;
 use crate::event::OperationTemplate;
 use crate::translator::error::Warning;
 use crate::translator::structure_template::StructureMember;
-use crate::{translator::{Sequence, SequenceValue, Signature, StructureTemplate, ast, automata::Automaton, error::CompilationError, parser::parser::Parser, sequence::OperationId, type_constraints::TypeConstraints, word::Word}, variable::VariableType};
+use crate::{translator::{Sequence, SequenceValue, Signature, StructureTemplate, ast, automata::Automaton, error::CompilationError, parser::parser::Parser, sequence::OperationId, word::Word}, variable::VariableType};
 
 impl Parser {
-    /// Parse structure with signature in `signature_node` and definition in `definition_node`.
-    /// Such structure can have multiple interpretations, based on its definition.
-    /// For example: `structure of $x` can create interpretations:
-    ///     * $x: Color
-    ///     * $x: Effect
-    /// Every interpretation is saved in the Translator, if it was not already there.
-    pub fn parse_structure(&mut self, definition: &ast::Definition) -> Result<(), CompilationError> {
-        let mut method_aut = Automaton::new();
-        let mut signature = self.parse_signature(&definition.signature)?;
-        let (structure_interpretations,methods) = self.get_structure_interpretations(&signature.params, definition, &mut method_aut)?;
-        if structure_interpretations.is_empty() {
-            self.warn(Warning::StructureWithoutInterpretation(signature.clone()));
-        }
-        for int in structure_interpretations {
-            let structure_id = self.structures.len();
-            signature.swap_types(int.get_types());
-            self.update_stack_with_signature(&signature);
-            self.create_typed_structure(&signature, definition, structure_id)?;
-            self.create_methods(&method_aut, &methods, structure_id, definition)?;
-        }
-        Ok(())
-    }
+    // /// Parse structure with signature in `signature_node` and definition in `definition_node`.
+    // /// Such structure can have multiple interpretations, based on its definition.
+    // /// For example: `structure of $x` can create interpretations:
+    // ///     * $x: Color
+    // ///     * $x: Effect
+    // /// Every interpretation is saved in the Translator, if it was not already there.
+    // pub fn parse_structure(&mut self, definition: &ast::Definition) -> Result<(), CompilationError> {
+    //     let mut method_aut = Automaton::new();
+    //     let mut signature = self.parse_signature(&definition.signature)?;
+    //     let (structure_interpretations,methods) = self.get_structure_interpretations(&signature.params, definition, &mut method_aut)?;
+    //     if structure_interpretations.is_empty() {
+    //         self.warn(Warning::StructureWithoutInterpretation(signature.clone()));
+    //     }
+    //     for int in structure_interpretations {
+    //         let structure_id = self.structures.len();
+    //         signature.swap_types(int.get_types());
+    //         self.update_stack_with_signature(&signature);
+    //         self.create_typed_structure(&signature, definition, structure_id)?;
+    //         self.create_methods(&method_aut, &methods, structure_id, definition)?;
+    //     }
+    //     Ok(())
+    // }
 
-    /// Compute interpretations of structure and return them in HashSet.
-    /// Alongside this functionality, all present methods are automatically noted in `method_aut`
-    /// and also returned by their signature and id.
-    fn get_structure_interpretations(&mut self, operands: &Vec<String>, definition: &ast::Definition, method_aut: &mut Automaton) -> Result<(HashSet<TypeConstraints>,Vec<(Signature,OperationId)>), CompilationError> {
-        todo!();
-        // let mut methods: Vec<(Signature,usize)> = vec![];
-        // let mut structure_interpretations = HashSet::new();
-        // let mut member_names = vec![];
-        // structure_interpretations.insert(TypeConstraints::new());
-        // let mut method_count = 0;
-        // for stmt in &definition.body {
-        //     match &stmt.0 {
-        //         ast::definition::Statement::VarDefinition(var_def) => {
-        //             let member_id = self.new_unresolved_variable();
-        //             let member = self.get_var_definition(var_def, Some(member_id))?;
-        //             let name = member.get_name().to_string();
-        //             member_names.push(name.clone());
-        //             if !self.context.add_variable(name.clone(), member.get_type().default()) {
-        //                 return Err(CompilationError::TemporaryError(format!("duplicate member name in operation definition: {}", name)));
-        //             }
-        //             let (seq, _) = member.get_value();
-        //             self.update_structure_interpretations_with_var(&mut structure_interpretations, member.get_type(), seq);
-        //         }
-        //         ast::definition::Statement::Definition(d) => {
-        //             self.context.push_scope(); {
-        //                 let op = self.parse_signature(&d.signature)?;
-        //                 let (op_members,interpretations) = self.parse_operation_definition(&d, Some(method_aut))?;
-        //                 let constraint_size = operands.len()+member_names.len()+op.params.len();
-        //                 // this also registers the method
-        //                 self.update_structure_interpretations(&mut structure_interpretations, &op, interpretations, constraint_size, method_aut);
-        //                 self.resolve_variables(op.params.len()+op_members.len());
-        //                 methods.push((op,method_count));
-        //                 method_count += 1;
-        //             } self.context.pop_scope();
-        //         }
-        //         ast::definition::Statement::Assignment(_) => panic!("error: assignments are not possible in structure definitions"), // TODO: friendlify
-        //         ast::definition::Statement::Event(_) => panic!("error: events are not possible in structure definitions"),
-        //     }
-        // }
-        // self.resolve_variables(operands.len()+member_names.len());
-        // Ok((structure_interpretations,methods))
-    }
+    // /// Compute interpretations of structure and return them in HashSet.
+    // /// Alongside this functionality, all present methods are automatically noted in `method_aut`
+    // /// and also returned by their signature and id.
+    // fn get_structure_interpretations(&mut self, operands: &Vec<String>, definition: &ast::Definition, method_aut: &mut Automaton) -> Result<(HashSet<TypeConstraints>,Vec<(Signature,OperationId)>), CompilationError> {
+    //     todo!();
+    //     // let mut methods: Vec<(Signature,usize)> = vec![];
+    //     // let mut structure_interpretations = HashSet::new();
+    //     // let mut member_names = vec![];
+    //     // structure_interpretations.insert(TypeConstraints::new());
+    //     // let mut method_count = 0;
+    //     // for stmt in &definition.body {
+    //     //     match &stmt.0 {
+    //     //         ast::definition::Statement::VarDefinition(var_def) => {
+    //     //             let member_id = self.new_unresolved_variable();
+    //     //             let member = self.get_var_definition(var_def, Some(member_id))?;
+    //     //             let name = member.get_name().to_string();
+    //     //             member_names.push(name.clone());
+    //     //             if !self.context.add_variable(name.clone(), member.get_type().default()) {
+    //     //                 return Err(CompilationError::TemporaryError(format!("duplicate member name in operation definition: {}", name)));
+    //     //             }
+    //     //             let (seq, _) = member.get_value();
+    //     //             self.update_structure_interpretations_with_var(&mut structure_interpretations, member.get_type(), seq);
+    //     //         }
+    //     //         ast::definition::Statement::Definition(d) => {
+    //     //             self.context.push_scope(); {
+    //     //                 let op = self.parse_signature(&d.signature)?;
+    //     //                 let (op_members,interpretations) = self.parse_operation_definition(&d, Some(method_aut))?;
+    //     //                 let constraint_size = operands.len()+member_names.len()+op.params.len();
+    //     //                 // this also registers the method
+    //     //                 self.update_structure_interpretations(&mut structure_interpretations, &op, interpretations, constraint_size, method_aut);
+    //     //                 self.resolve_variables(op.params.len()+op_members.len());
+    //     //                 methods.push((op,method_count));
+    //     //                 method_count += 1;
+    //     //             } self.context.pop_scope();
+    //     //         }
+    //     //         ast::definition::Statement::Assignment(_) => panic!("error: assignments are not possible in structure definitions"), // TODO: friendlify
+    //     //         ast::definition::Statement::Event(_) => panic!("error: events are not possible in structure definitions"),
+    //     //     }
+    //     // }
+    //     // self.resolve_variables(operands.len()+member_names.len());
+    //     // Ok((structure_interpretations,methods))
+    // }
 
-    /// Refine structure interpretations to match `method` with `events_interpretations`.
-    /// Interpretations of used methods are also evaluated and stored in `aut` with `note_method`.
-    fn update_structure_interpretations(&mut self, structure_interpretations: &mut HashSet<TypeConstraints>, method: &Signature, events_interpretations: Vec<Vec<TypeConstraints>>, constraint_size: usize, aut: &mut Automaton) {
-        let mut new_structure_ints = HashSet::new();
-        if events_interpretations.is_empty() {
-            *structure_interpretations = new_structure_ints;
-            return
-        }
-        for mut int in structure_interpretations.drain() {
-            int.resize_to(constraint_size);
-            let new_ints = self.infer_method_types_rec(int, &events_interpretations, &method, aut);
-            for i in new_ints {
-                new_structure_ints.insert(i);
-            }
-        }
-        *structure_interpretations = new_structure_ints;
-    }
+    // /// Refine structure interpretations to match `method` with `events_interpretations`.
+    // /// Interpretations of used methods are also evaluated and stored in `aut` with `note_method`.
+    // fn update_structure_interpretations(&mut self, structure_interpretations: &mut HashSet<TypeConstraints>, method: &Signature, events_interpretations: Vec<Vec<TypeConstraints>>, constraint_size: usize, aut: &mut Automaton) {
+    //     let mut new_structure_ints = HashSet::new();
+    //     if events_interpretations.is_empty() {
+    //         *structure_interpretations = new_structure_ints;
+    //         return
+    //     }
+    //     for mut int in structure_interpretations.drain() {
+    //         int.resize_to(constraint_size);
+    //         let new_ints = self.infer_method_types_rec(int, &events_interpretations, &method, aut);
+    //         for i in new_ints {
+    //             new_structure_ints.insert(i);
+    //         }
+    //     }
+    //     *structure_interpretations = new_structure_ints;
+    // }
 
-    /// Recursively infer the interpretations of method given by `signature` and note them in `aut`.
-    /// `method_family` is a unique identifier of the method, shared between its interpretations.
-    fn infer_method_types_rec(&mut self, interpretation: TypeConstraints, rest: &[Vec<TypeConstraints>], signature: &Signature, aut: &mut Automaton) -> Vec<TypeConstraints> {
-        if rest.is_empty() { 
-            let type_cutoff = interpretation.get_types().len() - signature.params.len(); // only include structure params
-            self.note_method(&signature, interpretation.clone(), aut);
-            return vec![interpretation.cut_to(type_cutoff)]; 
-        }
-        let mut types = vec![];
-        for int in &rest[0] {
-            if let Some(prod) = interpretation.clone().intersect(int.clone()) {
-                types.append(&mut self.infer_method_types_rec(prod, &rest[1..], signature, aut));
-            }
-        }
-        types
-    }
+    // /// Recursively infer the interpretations of method given by `signature` and note them in `aut`.
+    // /// `method_family` is a unique identifier of the method, shared between its interpretations.
+    // fn infer_method_types_rec(&mut self, interpretation: TypeConstraints, rest: &[Vec<TypeConstraints>], signature: &Signature, aut: &mut Automaton) -> Vec<TypeConstraints> {
+    //     if rest.is_empty() { 
+    //         let type_cutoff = interpretation.get_types().len() - signature.params.len(); // only include structure params
+    //         self.note_method(&signature, interpretation.clone(), aut);
+    //         return vec![interpretation.cut_to(type_cutoff)]; 
+    //     }
+    //     let mut types = vec![];
+    //     for int in &rest[0] {
+    //         todo!();
+    //         // if let Some(prod) = interpretation.clone().intersect(int.clone()) { // FIXME: should intersect be used here? it refreshes bindings
+    //         //     types.append(&mut self.infer_method_types_rec(prod, &rest[1..], signature, aut));
+    //         // }
+    //     }
+    //     types
+    // }
 
-    /// Refine structure interpretations for a variable definition.
-    fn update_structure_interpretations_with_var(&mut self, structure_interpretations: &mut HashSet<TypeConstraints>, var_type: &VariableType, rhs: &Sequence) {
-        let mut new_structure_ints = HashSet::new();
-        for struct_int in structure_interpretations.drain() {
-            for var_int in self.automaton.get_interpretations(rhs.get(), Some(var_type), &self.operations) {
-                if let Some(new_int) = struct_int.clone().intersect(var_int) {
-                    new_structure_ints.insert(new_int);
-                }
-            }
-        }
-        *structure_interpretations = new_structure_ints;
-    }
+    // /// Refine structure interpretations for a variable definition.
+    // fn update_structure_interpretations_with_var(&mut self, structure_interpretations: &mut HashSet<TypeConstraints>, var_type: &VariableType, rhs: &Sequence) {
+    //     let mut new_structure_ints = HashSet::new();
+    //     for struct_int in structure_interpretations.drain() {
+    //         // TODO
+    //         // for var_int in self.automaton.get_interpretations_(rhs.get(), Some(var_type), &self.operations) {
+    //         //     if let Some(new_int) = struct_int.clone().intersect(var_int) {
+    //         //         new_structure_ints.insert(new_int);
+    //         //     }
+    //         // }
+    //     }
+    //     *structure_interpretations = new_structure_ints;
+    // }
 
     /// Create new structure with `id`.
     /// This means it is stored in global structure list, and its signature is registered in the
@@ -182,30 +184,30 @@ impl Parser {
         signature.foreach(|p,t| if !self.context.add_variable(p.to_string(), t.default()) { panic!("error: unexpected redeclaration of variables") } );
     }
 
-    /// Register symbolic method in `aut` with id equal to the `method_family`.
-    ///
-    /// For example, consider a method with signature: `draw $c $self`
-    /// This function could note `draw Color SelfReference` with some method_family M
-    /// If this method had a second interpretation `draw Effect SelfReference`, its family would
-    /// also be M.
-    ///
-    /// Usually, `method_family` is 0 for the first defined method, 1 for the next one, and so on.
-    fn note_method(&self, signature: &Signature, interpretation: TypeConstraints, aut: &mut Automaton) {
-        let mut new_signature = Sequence::new(signature.get_location().clone());
-        let types = interpretation.get_types();
-        for w in signature.sequence.get() {
-            if let Word::Type(VariableType::Any(var_id)) = w {
-                let v = if types.len() > *var_id { &types[*var_id] } else { &VariableType::Any(*var_id) };
-                if signature.iterators.contains(var_id) {
-                    new_signature.push(Word::Type(VariableType::Vec(Box::new(v.clone()))));
-                } else {
-                    new_signature.push(Word::Type(v.clone()));
-                }
-            } else {
-                new_signature.push(w.clone());
-            }
-        }
-        let placeholder = OperationTemplate::placeholder(aut.get_count());
-        aut.register(new_signature, SequenceValue::Operation(placeholder));
-    }
+    // /// Register symbolic method in `aut` with id equal to the `method_family`.
+    // ///
+    // /// For example, consider a method with signature: `draw $c $self`
+    // /// This function could note `draw Color SelfReference` with some method_family M
+    // /// If this method had a second interpretation `draw Effect SelfReference`, its family would
+    // /// also be M.
+    // ///
+    // /// Usually, `method_family` is 0 for the first defined method, 1 for the next one, and so on.
+    // fn note_method(&self, signature: &Signature, interpretation: TypeConstraints, aut: &mut Automaton) {
+    //     let mut new_signature = Sequence::new(signature.get_location().clone());
+    //     let types = interpretation.get_types();
+    //     for w in signature.sequence.get() {
+    //         if let Word::Type(VariableType::Any(var_id)) = w {
+    //             let v = if types.len() > *var_id { &types[*var_id] } else { &VariableType::Any(*var_id) };
+    //             if signature.iterators.contains(var_id) {
+    //                 new_signature.push(Word::Type(VariableType::Vec(Box::new(v.clone()))));
+    //             } else {
+    //                 new_signature.push(Word::Type(v.clone()));
+    //             }
+    //         } else {
+    //             new_signature.push(w.clone());
+    //         }
+    //     }
+    //     let placeholder = OperationTemplate::placeholder(aut.get_count());
+    //     aut.register(new_signature, SequenceValue::Operation(placeholder));
+    // }
 }

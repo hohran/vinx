@@ -52,10 +52,10 @@ impl Parser {
         // })
     }
 
-    pub fn get_variable_value(&self, name: &(String, Range)) -> Result<&VariableValue, CompilationError> {
-        match self.context.get_variable(&name.0) {
+    pub fn get_variable_value(&self, name: &str, range: ast::Range) -> Result<&VariableValue, CompilationError> {
+        match self.context.get_variable(&name) {
             Some(val) => Ok(val),
-            None => Err(CompilationError::UnknownVariableName(name.0.clone(), self.get_location(&name.1))),
+            None => Err(CompilationError::UnknownVariableName(name.to_string(), self.get_location(&range))),
         }
     }
 
@@ -96,27 +96,39 @@ impl Parser {
     //     Ok(())
     // }
 
+    pub fn parse_raw_contents(&mut self, contents: String) -> Result<(), CompilationError> {
+        let ast = Ast::parse_from_contents("", contents);
+        self.parse_ast(ast)
+    }
+
     pub fn parse(&mut self) -> Result<(), CompilationError> {
         let ast = Ast::parse(self.file_manager.current_file());
+        self.parse_ast(ast)
+    }
+
+    fn parse_ast(&mut self, ast: ast::Ast) -> Result<(), CompilationError> {
         for node in &ast.nodes {
             match &node {
                 AstNode::Action(a) => self.parse_action(a)?,
                 AstNode::Definition(d) => self.parse_definition(d)?,
-                AstNode::Event(e) => todo!("process event"),
-                // AstNode::VarDefinition(d) => self.define_variable(d)?,
-                // AstNode::Assignment(a) => self.parse_assignment(a)?,
-                // AstNode::Sequence(s) => {
-                //     let call = self.parse_call_expression(s)?;
-                //     call.value.evaluate_at_compiletime(&call.params, &mut self.context);
-                //     // compiletime events can issue `actions` which need to be taken in the main
-                //     // compilation process, since they do not hold enough context.
-                //     for a in self.context.get_actions() {
-                //         match a {
-                //             CompilationAction::LoadFile(filepath) => 
-                //                 self.parse_file_load(&filepath, &Range::from(s))?
-                //         }
-                //     }
-                // }
+                AstNode::Event(e) => {
+                    match &e.value {
+                        ast::EventValue::VarDefinition(var_definition) => self.define_variable(&var_definition)?,
+                        ast::EventValue::Assignment(assignment) => self.parse_assignment(&assignment)?,
+                        ast::EventValue::Operation(expr) => {
+                            let e = self.parse_expression(expr)?;
+                            e.evaluate_at_compiletime(&mut self.context);
+                            // compiletime events can issue `actions` which need to be taken in the main
+                            // compilation process, since they do not hold enough context.
+                            for a in self.context.get_actions() {
+                                match a {
+                                    CompilationAction::LoadFile(filepath) => 
+                                        self.parse_file_load(&filepath, &Range::from(expr))?
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
         Ok(())

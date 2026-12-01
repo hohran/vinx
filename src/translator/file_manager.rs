@@ -31,7 +31,7 @@ pub struct FileManager {
 
 impl FileManager {
     pub fn placeholder() -> Self {
-        Self { filenames: vec![], load_states: vec![], contents: vec![] }
+        Self { filenames: vec!["tmp".into()], load_states: vec![FileLoadState::Loading], contents: vec![String::new()] }
     }
 
     pub fn new(filename: &str) -> Option<Self> {

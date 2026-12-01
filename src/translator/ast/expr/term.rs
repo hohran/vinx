@@ -1,16 +1,13 @@
-use tree_sitter::Node;
-
-use super::{AstBuilder, Sequence};
-use crate::{translator::ast::Range, variable::{Direction, Effect}};
+use super::*;
+use crate::variable::{Direction, Effect};
 
 type Color = (u8, u8, u8); // TODO: add alpha
-type PosType = i64;
 
 type Position = (Box<Expr>,Box<Expr>);
 
 #[derive(Debug, Clone)]
-pub enum Term {
-    Variable((String, Range)),
+pub enum TermValue {
+    Variable(String),
     Number(i64),
     Position(Position),
     Color(Color),
@@ -22,48 +19,62 @@ pub enum Term {
 }
 
 #[derive(Debug, Clone)]
-pub enum Expr {
-    Value(Term),
-    Call(Sequence),
+pub struct Term {
+    pub value: TermValue,
+    pub range: Range,
+}
+
+impl Term {
+    pub fn constant(value: TermValue) -> Self {
+        Self { value, range: Range::default() }
+    }
+
+    pub fn get_vars(&self) -> Vec<&String> {
+        let mut out = vec![];
+        match &self.value {
+            TermValue::Variable(v) => out.push(v),
+            TermValue::Position((x,y)) => {
+                out.append(&mut x.get_vars());
+                out.append(&mut y.get_vars());
+            },
+            TermValue::Vector(exprs) => {
+                for e in exprs {
+                    out.append(&mut e.get_vars());
+                }
+            },
+            TermValue::Expression(expr) => out.append(&mut expr.get_vars()),
+            _ => {}
+        }
+        out
+    }
 }
 
 impl AstBuilder {
-    pub fn get_value(&self, node: &Node) -> Term {
+    pub fn get_term(&self, node: &Node) -> Term {
+        self.expect_node_kind(node, "value");
+        Term { value: self.get_term_value(node), range: node.into() }
+    }
+
+    fn get_term_value(&self, node: &Node) -> TermValue {
         self.expect_node_kind(node, "value");
         let val = node.child(0).unwrap();
         match val.kind() {
-            "variable" => Term::Variable(self.get_variable(&val)),
-            "position" => Term::Position(self.get_position(&val)),
-            "color" => Term::Color(self.get_color(&val)),
-            "effect" => Term::Effect(self.get_effect(&val)),
-            "direction" => Term::Direction(self.get_direction(&val)),
-            "number" => Term::Number(self.get_number(&val)),
-            "string" => Term::String(self.get_string(&val)),
-            "vector" => Term::Vector(self.get_vector(&val)),
-            "paren" => Term::Expression(Box::new(self.get_paren_value(&val))),
-            x => {
-                panic!("unknown simple value type {x}");
-            }
+            "variable" => TermValue::Variable(self.get_variable(&val)),
+            "position" => TermValue::Position(self.get_position(&val)),
+            "color" => TermValue::Color(self.get_color(&val)),
+            "effect" => TermValue::Effect(self.get_effect(&val)),
+            "direction" => TermValue::Direction(self.get_direction(&val)),
+            "number" => TermValue::Number(self.get_number(&val)),
+            "string" => TermValue::String(self.get_string(&val)),
+            "vector" => TermValue::Vector(self.get_vector(&val)),
+            "paren" => TermValue::Expression(Box::new(self.get_paren_value(&val))),
+            x => panic!("unknown simple value type {x}"),
         }
     }
 
-    pub fn get_expr(&self, node: &Node) -> Expr {
-        self.expect_node_kind(node, "expr");
-        let val = node.child(0).unwrap();
-        match val.kind() {
-            "value" => Expr::Value(self.get_value(&val)),
-            "sequence" => Expr::Call(self.get_sequence(&val)),
-            x => {
-                panic!("unknown value type {x}");
-            }
-        }
-    }
-
-    pub fn get_variable(&self, node: &Node) -> (String, Range) {
+    pub fn get_variable(&self, node: &Node) -> String {
         self.expect_node_kind(node, "variable");
-        let val = self.text(node).to_string();
-        let range = Range::from(node);
-        (val, range)
+        self.text(node).to_string()
     }
 
     fn get_paren_value(&self, node: &Node) -> Expr {
@@ -181,42 +192,50 @@ fn c2i(c: char) -> u8 {
     }
 }
 
+impl From<&Term> for Range {
+    fn from(value: &Term) -> Self {
+        value.range
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use super::super::macros::*;
 
-    macro_rules! at {
-        ( $vec:ident [ $at:expr ] ) => {
-            $vec.child($at*2+1).unwrap()
-        };
+    fn get_term(source_code: &str) -> Term {
+        let AstNode::Event(Event { value: EventValue::Operation(Expr::Value(v)), range: _ }) = &ast!(source_code).nodes[0] else { panic!() };
+        v.clone()
     }
 
     #[test]
-    fn test_number() {
-        let contents = "$x := [0, 1, -1, 1000]";
-        let tree = parse(contents);
-        let root = tree.root_node();
-        let vec = get!(root => var_definition => sequence => value => vector);
-        let builder = AstBuilder::new("-", contents.into());
-        let nums: Vec<i64> = (0..4).map(|i| builder.get_number(&at!(vec[i]).child(0).unwrap())).collect();
-        assert_eq!(nums[0], 0);
-        assert_eq!(nums[1], 1);
-        assert_eq!(nums[2], -1);
-        assert_eq!(nums[3], 1000);
-    }
-
-    #[test]
-    fn test_direction() {
-        let contents = "$x := [left, right, up, down]";
-        let tree = parse(contents);
-        let root = tree.root_node();
-        let vec = get!(root => var_definition => sequence => value => vector);
-        let builder = AstBuilder::new("-", contents.into());
-        let dirs: Vec<Direction> = (0..4).map(|i| builder.get_direction(&at!(vec[i]).child(0).unwrap())).collect();
-        assert_eq!(dirs[0], Direction::Left);
-        assert_eq!(dirs[1], Direction::Right);
-        assert_eq!(dirs[2], Direction::Up);
-        assert_eq!(dirs[3], Direction::Down);
+    fn test_term() {
+        let t = get_term("1;");
+        assert!(matches!(t.value, TermValue::Number(1)));  // pos number
+        let t = get_term("-1;");
+        assert!(matches!(t.value, TermValue::Number(-1))); // neg number
+        //
+        let t = get_term("\"a\";");
+        let TermValue::String(t) = t.value else { panic!() };
+        assert_eq!(t, "a");
+        //
+        let t = get_term("red;");
+        assert!(matches!(t.value, TermValue::Color((255,0,0))));
+        let t = get_term("#FFFFFF;");
+        assert!(matches!(t.value, TermValue::Color((255,255,255))));
+        //
+        let t = get_term("(1,2);");
+        assert!(matches!(t.value, TermValue::Position(_)));
+        //
+        let t = get_term("left;");
+        assert!(matches!(t.value, TermValue::Direction(Direction::Left)));
+        //
+        let t = get_term("$a;");
+        let TermValue::Variable(t) = t.value else { panic!() };
+        assert_eq!(t, "$a");
+        //
+        let t = get_term("[first thing, second thing, 3 thing];");
+        let TermValue::Vector(t) = t.value else { panic!() };
+        assert_eq!(t.len(), 3);
     }
 }

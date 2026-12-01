@@ -1,6 +1,7 @@
 use crate::{translator::{Sequence, Signature, parser::Expression}, variable::VariableType};
 use super::Location;
 
+#[derive(Debug)]
 pub enum CompilationError {
     TemporaryError(String),
     UnexpectedType(String, VariableType, VariableType, Location), // 1) variable, 2) got, 

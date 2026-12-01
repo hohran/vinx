@@ -11,7 +11,7 @@ pub struct Action {
 impl Action {
     pub fn find_variable_definition(&self, name: &str) -> Range {
         for e in &self.events {
-            let Event::VarDefinition(d) = e else { continue; };
+            let EventValue::VarDefinition(d) = &e.value else { continue; };
             if &d.name.0 == name {
                 return d.name.1.clone();
             }
@@ -30,10 +30,14 @@ impl AstBuilder {
     }
 }
 
+impl From<&Action> for Range {
+    fn from(value: &Action) -> Self {
+        value.range
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use crate::translator::ast::AstNode;
-
     use super::*;
     use super::super::macros::*;
 

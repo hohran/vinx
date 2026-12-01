@@ -19,6 +19,16 @@ impl AstBuilder {
     }
 }
 
+impl From<&Unit> for Range {
+    fn from(value: &Unit) -> Self {
+        match value {
+            Unit::Frame(range) => *range,
+            Unit::Second(range) => *range,
+            Unit::Millisecond(range) => *range,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

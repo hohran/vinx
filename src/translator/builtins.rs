@@ -1,21 +1,21 @@
 use crate::event::{Func, OperationTemplate, builtins::*};
 use crate::translator::{SequenceValue, Signature};
-use crate::{seq, word, vtype};
 use crate::variable::VariableType;
 
-use super::{automata::Automaton, Word, StructureTemplate, Sequence};
+use super::{automata::Automaton, StructureTemplate, Sequence};
 
-macro_rules! builtin {
-    (($($w:tt)+), $f:expr, $r:expr) => {
-        ((seq!($($w)+)), Some($r), $f)
-    };
-
-    (($($w:tt)+), $f:expr) => {
-        ((seq!($($w)+)), None, $f)
-    };
-}
-
+#[macro_export]
 macro_rules! builtins {
+    // --------- internal: builtin with return --------
+    (@builtin ($($w:tt)+), $f:expr, $r:expr) => {
+        (($crate::seq!($($w)+)), Some($r), $f)
+    };
+
+    // --------- internal: builtin without return --------
+    (@builtin ($($w:tt)+), $f:expr) => {
+        (($crate::seq!($($w)+)), None, $f)
+    };
+
     (
         $(
             ($($w:tt)+) $(=> $r:expr)?, $f:expr
@@ -23,7 +23,7 @@ macro_rules! builtins {
     ) => {
         [
             $(
-                builtin!(($($w)+), $f $(, $r)?)
+                $crate::builtins!(@builtin ($($w)+), $f $(, $r)?)
             ),*
         ]
     };
