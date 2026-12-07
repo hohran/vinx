@@ -13,6 +13,10 @@ impl<'a> Runtime<'a> {
         self.current_frame.is_none()
     }
 
+    pub fn get_handles(&mut self) -> &mut Vec<ActionHandle> {
+        &mut self.handles
+    }
+
     pub fn new(video_reader: VideoReader<'a>, stack: Stack) -> Self {
         Self { video_reader, current_frame: None, stack, handles: vec![] }
     }

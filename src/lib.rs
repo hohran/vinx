@@ -19,7 +19,6 @@ pub fn run(media_file: String, command_file: String, output_path: String) {
             exit(1);
         },
     };
-    let mut action_handles: Vec<ActionHandle> = vec![];
     let mut ffmpeg_input = video::get_input(&media_file).unwrap();
     let reader = VideoReader::new(&mut ffmpeg_input);
     let mut writer = VideoWriter::from(&reader);
@@ -31,7 +30,7 @@ pub fn run(media_file: String, command_file: String, output_path: String) {
             let a = &mut actions[i];
             a.step();
             a.trigger(&mut context);
-            let should_stop = process_action_handles(&mut action_handles, &mut actions); // TODO: this has to be
+            let should_stop = process_action_handles(context.get_handles(), &mut actions); // TODO: this has to be
                                                                        // changed if action_handle
                                                                        // could reorder actions
             if should_stop {

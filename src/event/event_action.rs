@@ -38,7 +38,7 @@ impl Event {
                     panic!("error: no value returned from event {event:?}"); // this case should be handled in compiletime
                 };
                 let value = context.get_value(&expr_var).clone();
-                context.add_variable(variable.clone(), value);
+                context.add_variable(variable.clone(), value); // TODO: runtime error on redefinition
                 None
             }
         }
