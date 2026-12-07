@@ -4,6 +4,7 @@ use crate::{event::{Event, event::{EventEffect, Func, Operation}}, translator::{
 
 pub type Operations = Vec<OperationTemplate>;
 
+// TODO TODO TODO: dont push members at the start of the operation!! create them as we go
 #[derive(Clone,PartialEq,Debug)]
 pub struct OperationTemplate {
     id: usize,

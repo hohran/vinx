@@ -1,10 +1,11 @@
-use crate::{context, translator::parser::{Call, Expression}, variable::VariableValue};
+use crate::{context, translator::parser::Expression, variable::VariableValue};
 use context::Context;
 
 #[derive(Clone,PartialEq,Debug)]
 pub enum Event {
     Call(Expression),
     Assignment(String, Expression),
+    Definition(String, Expression),
 }
 
 impl Event {
@@ -30,6 +31,14 @@ impl Event {
                 };
                 let value = context.get_value(&expr_var).clone();
                 context.update_variable(variable, value);
+                None
+            }
+            Self::Definition(variable, event) => {
+                let Some(expr_var) = event.evaluate_at_runtime(context) else {
+                    panic!("error: no value returned from event {event:?}"); // this case should be handled in compiletime
+                };
+                let value = context.get_value(&expr_var).clone();
+                context.add_variable(variable.clone(), value);
                 None
             }
         }

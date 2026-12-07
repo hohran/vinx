@@ -285,6 +285,14 @@ impl Constraints {
     pub fn is_empty(&self) -> bool {
         self.var_constraints.iter().all(|c| *c == Constraint::None)
     }
+
+    pub fn get_types(&self, var_count: usize) -> Vec<VariableType> {
+        let mut out = Vec::with_capacity(var_count);
+        for i in 0..var_count {
+            out.push(self.get_type(i));
+        }
+        out
+    }
 }
 
 type EqClass = Vec<(usize, bool, Depth)>; // id, true - type / false - var, depth

@@ -1,4 +1,4 @@
-use crate::{event::{Event, OperationTemplate}, translator::{Sequence, SequenceValue, Signature, ast::{self, EventValue, Range, definition::Statement}, automata::Automaton, constraints::{Constraints, Interpretation}, error::{CompilationError, Warning}, parser::parser::Parser, sequence::StructureId}, variable::VariableType};
+use crate::{event::{Event, OperationTemplate}, translator::{SequenceValue, Signature, ast::{self, EventValue, Range, definition::Statement}, automata::Automaton, constraints::{Constraints, Interpretation}, error::{CompilationError, Warning}, parser::parser::Parser}, variable::VariableType};
 use crate::context::Context;
 
 pub type OperationMember = (String, VariableType); // name, type
@@ -7,26 +7,22 @@ impl Parser {
     pub fn parse_operation(&mut self, definition: &ast::Definition) -> Result<(), CompilationError> {
         // we have an operation scope already
         let signature = self.parse_signature(&definition.signature)?;
-        let members = self.get_operation_member_names(&definition)?;
-        self.check_members(&members, definition)?;
-        let interpretations = self.get_operation_interpretations(definition, None);
+        let var_count = signature.get_var_count();
+        let interpretations: Vec<Interpretation>;
+        self.context.push_scope(); {
+            let members = self.get_operation_member_names(&definition)?;
+            self.check_members(&members, definition)?;
+            interpretations = self.get_operation_interpretations(definition, None);
+        } self.context.pop_scope();
+
         if interpretations.is_empty() {
             self.warn(Warning::OperationWithoutInterpretation(signature.clone()));
         }
         for i in interpretations {
+            self.create_operation_interpretation(&signature, &definition.body.statements, i, var_count);
         }
         Ok(())
     }
-
-    //     let (members,interpretations) = self.parse_operation_definition(definition, None)?;
-    //     if interpretations.is_empty() {
-    //         self.warn(Warning::OperationWithoutInterpretation(signature.clone()));
-    //         return Ok(())
-    //     }
-    //     self.check_members(&members, definition)?;
-    //     self.infer_datatypes_from_interpretations(&interpretations, &signature, definition, &members)?;
-    //     Ok(())
-    // }
 
     /// Throw compilation error when a variable is used before it is defined (as a member)
     /// The current implementation forbids for a global variable to be firstly used and later
@@ -42,6 +38,7 @@ impl Parser {
     /// ```
     ///
     /// TODO: this is totally ugly. we should let `check` walk the vars in exprs recursively
+    /// TODO: remove this when members are populated in the evaluation
     fn check_members(&self, members: &Vec<String>, definition: &ast::Definition) -> Result<(), CompilationError> {
         let mut defined = vec![false; members.len()];
         let check = |defined: &Vec<bool>, var: &String, range: &Range| {
@@ -196,137 +193,18 @@ impl Parser {
         }
     }
 
-//     pub fn parse_operation_definition(&mut self, definition: &ast::Definition, aut: Option<&Automaton>, constraints: Constraints) -> Result<Vec<Vec<Interpretation>>, CompilationError> {
-//         todo!();
-//         let mut interpretations = vec![];
-//         for stmt in &definition.body.statements {
-//             let mut ints;
-//             let ast::definition::Statement::Event(e) = stmt else { panic!("error: definition in operation") };
-//             match &e.value {
-//                 //     ast::definition::Statement::VarDefinition(var_def) => {
-//                 //         let member_id = self.new_unresolved_variable();
-//                 //         let member = self.get_var_definition(var_def, Some(member_id))?;
-//                 //         let member_type = VariableType::Any(member_id);
-//                 //         let member_name = var_def.name.0.to_string();
-//                 //
-//                 //         // v- allow parameter types to be set explicitly... something like this -v
-//                 //         // // we allow a 'redeclaration' of a parameter, only in a sense that we explicitly
-//                 //         // // set its type.
-//                 //         // //
-//                 //         // // this is a valid code, that only specifies the type of $p.
-//                 //         // // ```vinx
-//                 //         // // move $self by $p := {
-//                 //         // //   $p: Pos; ...
-//                 //         // // }```
-//                 //         // if self.context.add_variable(member_name.clone(), member.get_type().default()) {
-//                 //         //     member_names.push(member_name.clone());
-//                 //         // } else {
-//                 //         //     // TODO: also check that we are only setting a parameter
-//                 //         //     if !member.is_type_only() {
-//                 //         //         return Err(CompilationError::TemporaryError(format!("duplicate member name in operation definition: {}", member_name)));
-//                 //         //     }
-//                 //         //     self.resolve_variables(1);
-//                 //         // }
-//                 //         // ^-----------------------------------------------^
-//                 //
-//                 //         member_names.push(member_name.clone());
-//                 //         // let (value, value_range) = &var_def.value;
-//                 //         // let (seq,_) = self.parse_sequence(&value)?;
-//                 //         let (seq, _) = member.get_value();
-//                 //         ints = self.get_sequence_interpretations(&seq, Some(&member_type), &aut);
-//                 //         if !self.context.add_variable(member_name.clone(), member_type.default()) {
-//                 //             let first_defined_range = definition.find_variable_definition(&member_name);
-//                 //             return Err(CompilationError::DuplicateMemberName(member_name, self.get_location(&var_def.name.1), self.get_location(&first_defined_range)))
-//                 //         }
-//                 //     }
-//                 //     ast::definition::Statement::Assignment(var_def) => {
-//                 //         // let member_name = var_def.name.0.to_string();
-//                 //         let member_value = self.get_variable_value(&var_def.name)?;
-//                 //         let (value,_) = &var_def.value;
-//                 //         let (seq,_) = self.parse_sequence(&value)?;
-//                 //         ints = self.get_sequence_interpretations(&seq, Some(&member_value.get_type()), &aut);
-//                 //     }
-//                 //     ast::definition::Statement::Event(e) => {
-//                 //         let (seq,_) = self.parse_sequence(&e)?;
-//                 //         ints = self.get_sequence_interpretations(&seq, None, &aut);
-//                 //     }
-//                 EventValue::Operation(expr) => {
-//                     let ints = self.get_expression_interpretations(expr, constraints);
-//                 }
-//                 //     ast::definition::Statement::Definition(_) => panic!("error: nested definition not expected in operation")
-//                 // }
-//                 // if ints.is_empty() { return Ok((vec![],vec![])) }
-//                 // interpretations.push(ints);
-//                 EventValue::Assignment(assignment) => {
-//                     let var_id = &assignment.name.0;
-//                 }
-//                 EventValue::VarDefinition(var_definition) => todo!(),
-//         }
-//     }
-//     Ok(interpretations)
-// }
-
-    // pub fn get_sequence_interpretations(&self, seq: &Sequence, ret_var: Option<&VariableType>, aut: &Option<&Automaton>) -> Vec<TypeConstraints> {
-    //     todo!()
-    //     // let ints = self.automaton.get_interpretations_(seq.get(), ret_var.clone(), &self.operations);
-    //     // if ints.len() == 0 && let Some(aut) = aut {
-    //     //     aut.get_interpretations_(seq.get(), ret_var, &self.operations)
-    //     // } else {
-    //     //     ints
-    //     // }
-    // }
-
-    // /// Infer the possible interpretations of operation given by `signature`, events in
-    // /// `events_node` and local `members`.
-    // /// These interpretations are then stored in the Translator with `add_operation`.
-    // pub fn infer_datatypes_from_interpretations(&mut self, interpretations: &Vec<Vec<TypeConstraints>>, signature: &Signature, definition: &ast::Definition, members: &Vec<String>) -> Result<(), CompilationError>{
-    //     if interpretations.len() == 0 { return Ok(()); }
-    //     self.infer_datatypes_from_interpretations_rec(TypeConstraints::new(self._unresolved_parameter_types), &interpretations, signature, definition, members)?; // FIXME: allocated_vars
-    //     self.resolve_variables(signature.params.len()+members.len());
-    //     Ok(())
-    // }
-
-    // /// Recursively infer the operation interpretations.
-    // ///
-    // /// `interpretation` holds the current interpretation and `rest` holds the possible
-    // /// interpretations for the rest of unprocessed events.
-    // /// During one call of this function, one event (its interpretations) is processed, potentially
-    // /// generating multiple more interpretations.
-    // fn infer_datatypes_from_interpretations_rec(&mut self, interpretation: TypeConstraints, rest: &[Vec<TypeConstraints>], signature: &Signature, definition: &ast::Definition, members: &Vec<String>) -> Result<(), CompilationError> {
-    //     if rest.is_empty() { 
-    //         self.create_typed_operation(signature, interpretation, definition, members)?;
-    //         return Ok(()); 
-    //     }
-    //     for int in &rest[0] {
-    //         todo!();
-    //         // if let Some(prod) = interpretation.clone().intersect(int.clone()) { // FIXME: should intersect be used here? it refreshes bindings
-    //         //     self.infer_datatypes_from_interpretations_rec(prod, &rest[1..], signature, definition, members)?;
-    //         // }
-    //     }
-    //     Ok(())
-    // }
-
-    fn create_operation_interpretation(&mut self, signature: &Signature, interpretation: Interpretation) {
-        todo!()
+    fn create_operation_interpretation(&mut self, signature: &Signature, body: &Vec<Statement>, interpretation: Interpretation, var_count: usize) {
+        let op_type = interpretation.result;
+        let mut signature = signature.clone();
+        signature.swap_types(interpretation.constraints.get_types(var_count));
+        self.update_stack_with_signature(&signature);
+        let block = self.parse_block(body);
+        let Ok(block) = block else {
+            block.unwrap_err().print();
+            panic!("error: unexpected error when getting operation interpretation");
+        };
+        self.add_operation(signature, block, op_type, vec![]); // TODO: check success
     }
-    // /// Create an operation with `signature` based on a `interpretation`.
-    // /// Register it in the Translator automaton.
-    // fn create_typed_operation(&mut self, signature: &Signature, interpretation: TypeConstraints, definition: &ast::Definition, members: &Vec<String>) -> Result<bool, CompilationError> {
-    //     let mut new_signature = signature.clone();
-    //     new_signature.swap_types(interpretation.get_types());
-    //     self.update_stack_with_signature(&new_signature);
-    //     self.update_stack_with_members(new_signature.sequence.get_types().len(), &interpretation, members);
-    //     let op_events = self.get_operation_definition(definition, None)?;
-    //     Ok(self.add_operation(new_signature, op_events, self.get_members(members)))
-    // }
-
-    // fn update_stack_with_members(&mut self, already_set: usize, interpretation: &TypeConstraints, members: &Vec<String>) {
-    //     for (i,member) in members.iter().enumerate() {
-    //         let index = already_set+i;
-    //         let member_type = interpretation.at(index);
-    //         self.context.update_variable(member, member_type.default());
-    //     }
-    // }
 
     pub fn get_members(&self, members: &Vec<String>) -> Vec<OperationMember> {
         members.iter().map(|name| 
@@ -335,15 +213,8 @@ impl Parser {
     }
 
     /// Add given operation to the global list and register its signature in the Translator's automaton.
-    pub fn add_operation(&mut self, signature: Signature, events: Vec<Event>, members: Vec<OperationMember>) -> bool {
+    pub fn add_operation(&mut self, signature: Signature, events: Vec<Event>, result: Option<VariableType>, members: Vec<OperationMember>) -> bool {
         let op_id = self.operations.len();
-        let mut result = None;
-        if !events.is_empty() {
-            let last_event = &events[events.len()-1];
-            if let Event::Call(event) = last_event {
-                result = event.get_type();
-            }
-        }
         let op = OperationTemplate::new(op_id, signature.clone(), events, members, result);
         // println!("adding operation '{signature}' => {op_id} ({})", signature.sequence);
         if !self.automaton.register(signature.sequence, SequenceValue::Operation(op.clone())) {
@@ -353,37 +224,7 @@ impl Parser {
         true
     }
 
-    /// Get a list of events and member definitions for an operation definition.
-    /// If the operation is a method, `structure` is set with respective id.
-    /// 
-    /// All parameters of the processed operation must be set to the correct type on the global stack.
-    pub fn get_operation_definition(&mut self, definition: &ast::Definition, structure: Option<StructureId>) -> Result<Vec<Event>, CompilationError> {
-        todo!();
-        // let mut events = vec![];
-        // for stmt in &definition.body {
-        //     match &stmt.0 {
-        //         ast::definition::Statement::Assignment(d) => {
-        //             let expr = self.parse_expression(&d.value.0)?;
-        //             // TODO: deactivate_struct_for_event
-        //             events.push(Event::Assignment(d.name.0.clone(), expr));
-        //         }
-        //         ast::definition::Statement::VarDefinition(d) => {
-        //             let definition = self.get_var_definition(d, None)?;
-        //             let expr = definition.get_value();
-        //             // TODO: deactivate_struct_for_event
-        //             events.push(Event::Assignment(d.name.0.clone(), expr.clone()));
-        //         }
-        //         ast::definition::Statement::Event(e) => {
-        //             let expr = self.parse_expression(&e)?;
-        //             // TODO: deactivate_struct_for_event
-        //             events.push(Event::Call(expr));
-        //         }
-        //         ast::definition::Statement::Definition(_) => panic!("error: nested definition not expected in operation")
-        //     }
-        // }
-        // Ok(events)
-    }
-
+    // TODO
     // fn deactivate_struct_for_event(&self, event: &mut Operation, structure: Option<StructureId>) {
     //     // if this operation is a method
     //     // and it contains another method
@@ -403,5 +244,30 @@ impl Parser {
     /// Update the type of every `signature` parameter on the stack.
     pub fn update_stack_with_signature(&mut self, signature: &Signature) {
         signature.foreach(|p,t| self.context.update_variable(p, t.default()));
+    }
+
+    pub fn parse_block(&self, body: &Vec<Statement>) -> Result<Vec<Event>, CompilationError> {
+        let mut out = Vec::with_capacity(body.len());
+        for s in body {
+            let Statement::Event(e) = s else { panic!() };
+            out.push(self.parse_event(e)?);
+        }
+        Ok(out)
+    }
+
+    pub fn parse_event(&self, event: &ast::Event) -> Result<Event, CompilationError> {
+        match &event.value {
+            EventValue::Operation(expr) => Ok(Event::Call(self.parse_expression(expr)?)),
+            EventValue::Assignment(assignment) => {
+                let expr = self.parse_expression(&assignment.value.0)?;
+                let v = assignment.name.0.clone();
+                Ok(Event::Assignment(v, expr))
+            }
+            EventValue::VarDefinition(var_definition) => {
+                let var_def = self.get_var_definition(var_definition)?;
+                let v = var_definition.name.0.clone();
+                Ok(Event::Definition(v, var_def.into_value()))
+            }
+        }
     }
 }

@@ -19,7 +19,7 @@ impl Parser {
                     events.push(Event::Assignment(name, value));
                 }
                 ast::EventValue::VarDefinition(var_def) => {
-                    let definition = self.get_var_definition(var_def, None)?;
+                    let definition = self.get_var_definition(var_def)?;
                     let expr = definition.get_value();
                     let Some(expr_var) = expr.evaluate_at_compiletime(&mut self.context) else {
                         panic!("error: expr has no return value");

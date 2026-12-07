@@ -145,7 +145,7 @@ impl Parser {
     }
 
     pub fn get_member_definition(&mut self, var_def: &ast::VarDefinition) -> Result<StructureMember, CompilationError> {
-        let definition = self.get_var_definition(var_def, None)?;
+        let definition = self.get_var_definition(var_def)?;
         let name = definition.get_name().clone();
         let expr = definition.get_value();
         self.context.update_variable(&name, expr.get_type_unchecked().default());
@@ -167,7 +167,7 @@ impl Parser {
             };
             self.context.push_scope(); {
                 let mut signature = op.clone();
-                signature.swap_types(&seq.get_types_cloned());
+                signature.swap_types(seq.get_types_cloned());
                 signature.set_structure_param(structure_id)?;
                 self.push_signature_to_stack(&signature);
                 let method = definition.find_nth_method(method.get_id());

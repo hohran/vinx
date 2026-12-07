@@ -25,6 +25,10 @@ impl VarDefinition {
         &self.value
     }
 
+    pub fn into_value(self) -> Expression {
+        self.value
+    }
+
     pub fn get_value_location(&self) -> Location {
         self.value.get_location()
     }
@@ -47,14 +51,15 @@ impl Parser {
         name == self.self_reference_name
     }
 
+    pub fn get_incomplete_var_definition(&self, name: (String, Range), id: usize) -> VarDefinition {
+        let t = VariableType::Any(id);
+        let v = t.default();
+        return VarDefinition::new(name, (t, Range::default()), Expression::Constant(v), false)
+    }
+
     /// var_id marks the binding, if the definition happens in a operation/structure definition.
-    pub fn get_var_definition(&self, var_def: &ast::VarDefinition, var_id: Option<usize>) -> Result<VarDefinition, CompilationError> {
+    pub fn get_var_definition(&self, var_def: &ast::VarDefinition) -> Result<VarDefinition, CompilationError> {
         let name = var_def.name.clone();
-        if let Some(id) = var_id {
-            let t = VariableType::Any(id);
-            let v = t.default();
-            return Ok(VarDefinition::new(name, (t, Range::default()), Expression::Constant(v), false))
-        }
         match (&var_def.value, &var_def.typ) {
             (Some(val), Some(t)) => {
                 let expr = self.parse_expression(val)?;
@@ -98,7 +103,7 @@ impl Parser {
 
     // Define a variable in the given context, expecting its name is unique and not forbidden.
     pub fn define_variable(&mut self, var_definition: &ast::VarDefinition) -> Result<(), CompilationError> {
-        let var_definition = self.get_var_definition(var_definition, None)?;
+        let var_definition = self.get_var_definition(var_definition)?;
         let name = var_definition.get_name();
         if self.is_forbidden_variable_name(name) {
             return Err(CompilationError::ForbiddenVariableName(name.clone(), var_definition.get_value_location()));

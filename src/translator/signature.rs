@@ -43,12 +43,11 @@ impl Signature {
 
     /// Set the types of given signature to `types`.
     /// If a type should be an iterator, it is wrapped with a vector.
-    pub fn swap_types(&mut self, types: &Vec<VariableType>) {
-        let mut new_types = types.clone();
+    pub fn swap_types(&mut self, mut types: Vec<VariableType>) {
         for it in &self.iterators {
-            new_types[*it] = VariableType::Vec(Box::new(types[*it].clone())); // TODO: make more effective
+            types[*it] = VariableType::Vec(Box::new(types[*it].clone())); // TODO: make more effective
         }
-        self.sequence.swap_types(&new_types);
+        self.sequence.swap_types(&types);
     }
 
     /// Call `onParam` on every parameter (name,type)
@@ -66,6 +65,10 @@ impl Signature {
     /// Get the source code location of this signature.
     pub fn get_location(&self) -> &Location {
         self.sequence.get_location()
+    }
+
+    pub fn get_var_count(&self) -> usize {
+        self.sequence.get().iter().filter(|w| w.is_type()).count()
     }
 }
 
