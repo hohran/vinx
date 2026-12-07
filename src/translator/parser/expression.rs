@@ -149,22 +149,23 @@ impl Parser {
             ast::TermValue::Direction(d) => Ok(Expression::Constant(VariableValue::Direction(*d))),
             ast::TermValue::Position((x, y)) => {
                 let x = self.parse_expression(x)?;
-                x.expect_type(VariableType::Int);
+                x.expect_type(VariableType::Int)?;
                 let y = self.parse_expression(y)?;
-                y.expect_type(VariableType::Int);
+                y.expect_type(VariableType::Int)?;
                 Ok(Expression::Position(Box::new(x), Box::new(y)))
             }
             ast::TermValue::Vector(values) => {
                 let mut v: Vec<Expression> = Vec::new();
                 let mut vec_type = VariableType::Any(0);
+                if values.is_empty() { panic!("error: empty vector") }
                 for expr in values {
                     let elem = self.parse_expression(expr)?;
-                    todo!();
-                    // let Some(new_vec_type) = vec_type.intersect(&elem.get_type_unchecked()) else {
-                    //     return Err(CompilationError::HeterogenousVector(v[0].clone(), elem));
-                    // };
-                    // vec_type = new_vec_type;
-                    // v.push(elem);
+                    // TODO: when subset types: update this to be the most general type
+                    let Some(new_vec_type) = vec_type.intersect(&elem.get_type_unchecked()) else {
+                        return Err(CompilationError::HeterogenousVector(v[0].clone(), elem));
+                    };
+                    vec_type = new_vec_type;
+                    v.push(elem);
                 }
                 Ok(Expression::Vector(v, vec_type))
             }

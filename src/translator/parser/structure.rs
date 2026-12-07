@@ -172,8 +172,8 @@ impl Parser {
                 self.push_signature_to_stack(&signature);
                 let method = definition.find_nth_method(method.get_id());
                 let member_names = self.get_operation_members(method)?;
-                let events = self.get_operation_definition(method, Some(structure_id))?;
-                self.add_operation(signature, events, self.get_members(&member_names));
+                // let events = self.get_operation_definition(method, Some(structure_id))?;
+                // self.add_operation(signature, events, self.get_members(&member_names));
             } self.context.pop_scope();
         }
         Ok(())

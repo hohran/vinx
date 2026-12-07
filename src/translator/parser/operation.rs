@@ -10,8 +10,9 @@ impl Parser {
         let var_count = signature.get_var_count();
         let interpretations: Vec<Interpretation>;
         self.context.push_scope(); {
-            let members = self.get_operation_member_names(&definition)?;
+            let member_count = self.predefine_members(&definition)?;
             interpretations = self.get_operation_interpretations(definition, None);
+            self.resolve_variables(member_count);
         } self.context.pop_scope();
 
         if interpretations.is_empty() {
@@ -20,6 +21,7 @@ impl Parser {
         for i in interpretations {
             self.create_operation_interpretation(&signature, &definition.body.statements, i, var_count);
         }
+        self.resolve_variables(var_count);
         Ok(())
     }
 
@@ -37,20 +39,20 @@ impl Parser {
 
     /// also assign them an id
     /// TODO: do we need the names?
-    pub fn get_operation_member_names(&mut self, definition: &ast::Definition) -> Result<Vec<String>, CompilationError> {
-        let mut out = vec![];
+    pub fn predefine_members(&mut self, definition: &ast::Definition) -> Result<usize, CompilationError> {
+        let mut member_count = 0;
         for stmt in &definition.body.statements {
             let ast::definition::Statement::Event(ast::Event {value: EventValue::VarDefinition(d), ..}) = stmt else {
                 continue;
             };
             let name = d.name.0.clone();
-            out.push(name.clone());
+            member_count += 1;
             let t = VariableType::Any(self.new_unresolved_variable());
             if !self.context.add_variable(name, t.default()) {
                 panic!("error: duplicate member name") // TODO: friendlify
             }
         }
-        Ok(out)
+        Ok(member_count)
     }
 
     pub fn get_operation_interpretations(&mut self, definition: &ast::Definition, aut: Option<&Automaton>) -> Vec<Interpretation> {

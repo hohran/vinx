@@ -86,9 +86,7 @@ impl State {
             .filter(|(t,_)| if let Some(tt) = t.get().get_type() { wt.is_assignable_to(tt) } else { false }) // only type transitions
             .map(|(t,_)| t)
             .collect();
-        println!(" app: {applicable:?}");
         applicable.sort_by(|t1, t2| t1.compare_applicability(t2, bind_mapping));
-        println!(" app: {applicable:?} [SORTED]");
         applicable
         // let mut v = vec![];
         // let mut apps = vec![];

@@ -3,6 +3,7 @@ use std::fmt::Debug;
 use crate::{context, event::{Event, builtins::{Builtin, BuiltinCompiletime, BuiltinRuntime}, operation::OperationTemplate}, translator::parser::Expression, variable::{Scope, Stack, Variable, VariableType, VariableValue}};
 use context::Context;
 
+// TODO: what to do with pointer comparison
 #[derive(Clone,PartialEq,Debug)]
 pub enum Func {
     Builtin(Builtin),
@@ -240,6 +241,10 @@ impl Operation {
             stack.add_variable(it_name.clone(), VariableValue::placeholder());
         }
     }
+
+    // fn get_iterator_name(name: &str) -> String {
+    //     format!("I{name}")
+    // }
 
     fn run_events(&mut self, context: &mut context::Runtime) -> Option<VariableValue> {
         let mut result = None;
