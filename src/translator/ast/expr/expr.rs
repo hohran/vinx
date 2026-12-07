@@ -6,22 +6,6 @@ pub enum Expr {
     Call(Sequence),
 }
 
-impl Expr {
-    pub fn get_vars(&self) -> Vec<&String> {
-        let mut out = vec![];
-        match self {
-            Expr::Value(term) => out.append(&mut term.get_vars()),
-            Expr::Call(words) => {
-                for w in words {
-                    let sequence::Word::Value(term) = w else { continue };
-                    out.append(&mut term.get_vars());
-                }
-            }
-        }
-        out
-    }
-}
-
 impl AstBuilder {
     pub fn get_expr(&self, node: &Node) -> Expr {
         self.expect_node_kind(node, "expr");

@@ -11,7 +11,6 @@ impl Parser {
         let interpretations: Vec<Interpretation>;
         self.context.push_scope(); {
             let members = self.get_operation_member_names(&definition)?;
-            self.check_members(&members, definition)?;
             interpretations = self.get_operation_interpretations(definition, None);
         } self.context.pop_scope();
 
@@ -20,63 +19,6 @@ impl Parser {
         }
         for i in interpretations {
             self.create_operation_interpretation(&signature, &definition.body.statements, i, var_count);
-        }
-        Ok(())
-    }
-
-    /// Throw compilation error when a variable is used before it is defined (as a member)
-    /// The current implementation forbids for a global variable to be firstly used and later
-    /// shadowed during the same operation.
-    ///
-    /// For example:
-    /// ```vinx
-    /// $x := 1;
-    /// do something := {
-    ///     process $x; // this should use the global $x
-    ///     $x := "hello"; // this shadows $x with a string variable
-    /// }
-    /// ```
-    ///
-    /// TODO: this is totally ugly. we should let `check` walk the vars in exprs recursively
-    /// TODO: remove this when members are populated in the evaluation
-    fn check_members(&self, members: &Vec<String>, definition: &ast::Definition) -> Result<(), CompilationError> {
-        let mut defined = vec![false; members.len()];
-        let check = |defined: &Vec<bool>, var: &String, range: &Range| {
-            if let Some(member_id) = members.iter().position(|x| x == var) {
-                if !defined[member_id] {
-                    return Err(CompilationError::MemberUsedBeforeDefinition(var.clone(), self.get_location(range)));
-                }
-            }
-            Ok(())
-        };
-        for stmt in &definition.body.statements {
-            let ast::definition::Statement::Event(event) = stmt else {
-                panic!("error: unexpected definition in operation")
-            };
-            match &event.value {
-                ast::EventValue::Operation(expr) => {
-                    for v in expr.get_vars() {
-                        check(&defined, v, &Range::default())?;
-                    }
-                },
-                ast::EventValue::Assignment(assignment) => {
-                    for v in assignment.value.0.get_vars() {
-                        check(&defined, v, &Range::default())?;
-                    }
-                    check(&defined, &assignment.name.0, &Range::default())?;
-                }
-                ast::EventValue::VarDefinition(var_definition) => {
-                    if let Some(val) = &var_definition.value {
-                        for v in val.get_vars() {
-                            check(&defined, v, &Range::default())?;
-                        }
-                    }
-                    let Some(member_id) = members.iter().position(|x| x == &var_definition.name.0) else {
-                        panic!("error: variable definition was not noted beforehand: {var_definition:?}");
-                    };
-                    defined[member_id] = true;
-                }
-            }
         }
         Ok(())
     }
@@ -203,7 +145,7 @@ impl Parser {
             block.unwrap_err().print();
             panic!("error: unexpected error when getting operation interpretation");
         };
-        self.add_operation(signature, block, op_type, vec![]); // TODO: check success
+        self.add_operation(signature, block, op_type); // TODO: check success
     }
 
     pub fn get_members(&self, members: &Vec<String>) -> Vec<OperationMember> {
@@ -213,9 +155,9 @@ impl Parser {
     }
 
     /// Add given operation to the global list and register its signature in the Translator's automaton.
-    pub fn add_operation(&mut self, signature: Signature, events: Vec<Event>, result: Option<VariableType>, members: Vec<OperationMember>) -> bool {
+    pub fn add_operation(&mut self, signature: Signature, events: Vec<Event>, result: Option<VariableType>) -> bool {
         let op_id = self.operations.len();
-        let op = OperationTemplate::new(op_id, signature.clone(), events, members, result);
+        let op = OperationTemplate::new(op_id, signature.clone(), events, result);
         // println!("adding operation '{signature}' => {op_id} ({})", signature.sequence);
         if !self.automaton.register(signature.sequence, SequenceValue::Operation(op.clone())) {
             return false // TODO: generate warning

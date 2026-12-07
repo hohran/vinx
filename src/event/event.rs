@@ -21,14 +21,13 @@ pub struct Operation {
     template: OperationTemplate,
     params: Vec<Expression>,
     effect: EventEffect,
-    vars: Scope,
     active_struct: bool,
     return_type: Option<VariableType>,
 }
 
 impl Operation {
-    pub fn new(params: Vec<Expression>, effect: EventEffect, return_type: Option<VariableType>, vars: Scope, template: OperationTemplate) -> Self {
-        Self { params, effect, vars, active_struct: true, return_type, template }
+    pub fn new(params: Vec<Expression>, effect: EventEffect, return_type: Option<VariableType>, template: OperationTemplate) -> Self {
+        Self { params, effect, active_struct: true, return_type, template }
     }
 
     pub fn get_return_type(&self) -> Option<&VariableType> {
@@ -134,16 +133,18 @@ impl Operation {
         self.push_structure_layer(params, context.get_stack_mut()); // having layers in this order makes sure that method parameters override structure members
         context.push_scope_with(operation_layer);
         self.push_iterator_layer(context.get_stack_mut());
+        context.push_scope(); // members
     }
 
     fn pop_layers(&mut self, params: &mut Vec<Variable>, context: &mut dyn context::Context) {
-        context.pop_scope();
+        context.pop_scope(); // members
+        context.pop_scope(); // iteration
         self.pop_operation_layer(params, context.get_stack_mut());
         self.pop_structure_layer(params, context.get_stack_mut());
     }
 
     fn get_operation_layer(&self, params: &mut Vec<Variable>, stack: &Stack) -> Scope {
-        let mut scope = self.vars.clone();
+        let mut scope = Scope::new();
         let op_params = self.template.get_params();
         for i in 0..op_params.len() {
             let val = params[i].get_value(&stack);
@@ -201,11 +202,6 @@ impl Operation {
             }
             let val = layer.get(&op_params[i]).unwrap();
             params[i].set_value(stack, val.clone());
-        }
-        let variable_names: Vec<String> = self.vars.keys().map(|x| x.clone()).collect();
-        for var_name in variable_names {
-            let val = layer.get(&var_name).unwrap();
-            self.vars.insert(var_name, val.clone());
         }
     }
 

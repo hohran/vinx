@@ -28,25 +28,6 @@ impl Term {
     pub fn constant(value: TermValue) -> Self {
         Self { value, range: Range::default() }
     }
-
-    pub fn get_vars(&self) -> Vec<&String> {
-        let mut out = vec![];
-        match &self.value {
-            TermValue::Variable(v) => out.push(v),
-            TermValue::Position((x,y)) => {
-                out.append(&mut x.get_vars());
-                out.append(&mut y.get_vars());
-            },
-            TermValue::Vector(exprs) => {
-                for e in exprs {
-                    out.append(&mut e.get_vars());
-                }
-            },
-            TermValue::Expression(expr) => out.append(&mut expr.get_vars()),
-            _ => {}
-        }
-        out
-    }
 }
 
 impl AstBuilder {

@@ -1,6 +1,6 @@
 use std::fmt::{Debug, Display};
 
-use crate::{event::{Event, event::{EventEffect, Func, Operation}}, translator::{Sequence, Signature, parser::{Expression, OperationMember}}, variable::{Scope, Stack, Variable, VariableType}};
+use crate::{event::{Event, event::{EventEffect, Func, Operation}}, translator::{Sequence, Signature, parser::Expression}, variable::{Scope, Stack, Variable, VariableType}};
 
 pub type Operations = Vec<OperationTemplate>;
 
@@ -10,39 +10,17 @@ pub struct OperationTemplate {
     id: usize,
     pub signature: Signature,
     effect: EventEffect,
-    members: Vec<OperationMember>,
     result: Option<VariableType>,
 }
 
-// #[derive(Debug,PartialEq, Clone, Copy)]
-// pub enum TopLevelOperation {
-//     LoadFile,
-//     DoNotSave,
-// }
-//
-// #[derive(Clone,PartialEq,Debug)]
-// pub enum OperationTemplateEnum {
-//     Standard(OperationTemplate),
-//     TopLevel(TopLevelOperation),
-// }
-//
-// impl OperationTemplateEnum {
-//     pub fn get(&self) -> &OperationTemplate {
-//         let Self::Standard(op) = self else {
-//             panic!("error: tried to get a top-level operation"); // TODO: friendlify
-//         };
-//         op
-//     }
-// }
-
 impl OperationTemplate {
-    pub fn new(id: usize, signature: Signature, events: Vec<Event>, members: Vec<OperationMember>, result: Option<VariableType>) -> Self {
+    pub fn new(id: usize, signature: Signature, events: Vec<Event>, result: Option<VariableType>) -> Self {
         Self::check_return_type(signature.sequence.get_types(), &result);
-        Self { id, effect: EventEffect::Composed(events), members, signature, result }
+        Self { id, effect: EventEffect::Composed(events), signature, result }
     }
 
     pub fn placeholder(id: usize) -> Self {
-        Self { id, signature: Signature::placeholder(), effect: EventEffect::Composed(vec![]), members: vec![], result: None }
+        Self { id, signature: Signature::placeholder(), effect: EventEffect::Composed(vec![]), result: None }
     }
 
     pub fn get_id(&self) -> usize {
@@ -51,7 +29,7 @@ impl OperationTemplate {
 
     pub fn from_builtin(id: usize, sequence: Sequence, builtin: Func, result: Option<VariableType>) -> Self {
         Self::check_return_type(sequence.get_types(), &result);
-        Self { id, signature: Signature::from(sequence), effect: EventEffect::Builtin(builtin), members: vec![], result }
+        Self { id, signature: Signature::from(sequence), effect: EventEffect::Builtin(builtin), result }
     }
 
     /// if the return type is ambiguous, we need to check, that its binding is present in the
@@ -97,7 +75,7 @@ impl OperationTemplate {
 
     pub fn instantiate(&self, params: Vec<Expression>) -> Operation {
         let return_type = self.compute_return_type(&params.iter().map(|expr| expr.get_type_unchecked()).collect());
-        Operation::new(params, self.effect.clone(), return_type, Stack::scope_from_members(&self.members), self.clone())
+        Operation::new(params, self.effect.clone(), return_type, self.clone())
     }
 
     pub fn push_to_stack(&self, params: &Vec<Variable>, variables: &Scope, stack: &mut Stack) {
