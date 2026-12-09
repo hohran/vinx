@@ -68,7 +68,7 @@ pub fn top_into(context: &mut dyn context::Context, params: &mut Vec<Variable>) 
     let par1 = context.get_value(&params[0]);
     let v = par1.into_vec();
     if v.is_empty() { panic!("error: empty vector"); }
-    let top = context.get_value(&v[0]).clone();
+    let top = v[0].clone();
     context.set_value(&mut params[1], top);
     None
 }
@@ -77,7 +77,7 @@ pub fn top(context: &mut dyn context::Context, params: &mut Vec<Variable>) -> Op
     expect_param_count("top", params, 1);
     let v = context.get_value(&params[0]).into_vec();
     if v.is_empty() { panic!("error: empty vector"); }
-    Some(context.get_value(&v[0]).clone())
+    Some(v[0].clone())
 }
 
 pub fn rotate_vec(context: &mut dyn context::Context, params: &mut Vec<Variable>) -> Option<VariableValue> {

@@ -115,7 +115,7 @@ impl VariableType {
     /// * Pos -> Pos(0,0)
     pub fn default(&self) -> VariableValue {
         match &self {
-            VariableType::Vec(x) => VariableValue::Vec(vec![x.default().to_var()]),
+            VariableType::Vec(x) => VariableValue::Vec(vec![x.default()]),
             VariableType::Int => VariableValue::Int(0),
             VariableType::Pos => VariableValue::Pos(Position::default()),
             VariableType::Column => VariableValue::Column(Column::default()),

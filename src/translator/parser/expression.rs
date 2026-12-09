@@ -250,9 +250,10 @@ impl Expression {
         match self {
             Self::Constant(v) => Some(v.to_var()),
             Self::Vector(values, _) => {
-                let mut v: Vec<Variable> = vec![];
+                let mut v: Vec<VariableValue> = Vec::with_capacity(values.len());
                 for expr in values {
-                    v.push(expr.evaluate_at_compiletime(context).unwrap());
+                    let var = expr.evaluate_at_compiletime(context).unwrap();
+                    v.push(context.get_value(&var).clone());
                 }
                 Some(Variable::Static(VariableValue::Vec(v)))
             }
@@ -274,9 +275,10 @@ impl Expression {
         match self {
             Self::Constant(v) => Some(v.to_var()),
             Self::Vector(values, _) => {
-                let mut v: Vec<Variable> = vec![];
+                let mut v: Vec<VariableValue> = Vec::with_capacity(values.len());
                 for expr in values {
-                    v.push(expr.evaluate_at_runtime(context).unwrap());
+                    let var = expr.evaluate_at_runtime(context).unwrap();
+                    v.push(context.get_value(&var).clone());
                 }
                 Some(Variable::Static(VariableValue::Vec(v)))
             }

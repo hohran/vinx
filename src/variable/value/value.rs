@@ -22,7 +22,7 @@ pub enum VariableValue {
     // This exists only as a default value of respective VariableType
     // It should not be directly used, outside of method parsing
     SelfReference,
-    Vec(Vec<Variable>),
+    Vec(Vec<VariableValue>),
 }
 
 impl VariableValue {
@@ -95,12 +95,12 @@ impl VariableValue {
         pos
     }
 
-    pub fn into_vec(&self) -> &Vec<Variable> {
+    pub fn into_vec(&self) -> &Vec<VariableValue> {
         let Self::Vec(v) = self else { panic!(); };
         v
     }
 
-    pub fn into_vec_mut(&mut self) -> &mut Vec<Variable> {
+    pub fn into_vec_mut(&mut self) -> &mut Vec<VariableValue> {
         let Self::Vec(v) = self else { panic!(); };
         v
     }

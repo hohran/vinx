@@ -123,13 +123,13 @@ impl Stack {
             panic!("error: tried to index {vec_name} of type {} (expected vector type)", vector.get_type());
         };
         let elem = &mut vector[index];
-        let elem_name = elem.get_name().to_string();
-        let elem_value = match elem {
-            super::Variable::Static(v) => v,
-            super::Variable::Named(_, _) => 
-                self.get_variable_mut(&elem_name).expect("error: nonexistent member of vector"),
-        };
-        *elem_value = new_value;
+        // let elem_name = elem.get_name().to_string();
+        // let elem_value = match elem {
+        //     super::Variable::Static(v) => v,
+        //     super::Variable::Named(_, _) => 
+        //         self.get_variable_mut(&elem_name).expect("error: nonexistent member of vector"),
+        // };
+        *elem = new_value;
     }
 
     pub fn scope_from_members(members: &Vec<OperationMember>) -> Scope {
@@ -163,13 +163,13 @@ mod tests {
     #[test]
     fn test_add_variable() {
         let mut s = Stack::new();
-        s.add_variable("i".to_string(), VariableValue::Int(1));                                     // 1
-        s.add_variable("p".to_string(), VariableValue::Pos(Position::new(1, 1)));                   // (1,1)
-        s.add_variable("s".to_string(), VariableValue::String("str".to_string()));                  // "str"
-        s.add_variable("c".to_string(), VariableValue::Color(Rgb([255,255,255])));                  // #FFFFFF
-        s.add_variable("e".to_string(), VariableValue::Effect(Effect::Blur));                       // blurred
-        s.add_variable("a".to_string(), VariableValue::Any(0));                                     // Any(0)
-        s.add_variable("vi".to_string(), VariableValue::Vec(vec![VariableValue::Int(1).to_var()])); // [1]
+        s.add_variable("i".to_string(), VariableValue::Int(1));                            // 1
+        s.add_variable("p".to_string(), VariableValue::Pos(Position::new(1, 1)));          // (1,1)
+        s.add_variable("s".to_string(), VariableValue::String("str".to_string()));         // "str"
+        s.add_variable("c".to_string(), VariableValue::Color(Rgb([255,255,255])));         // #FFFFFF
+        s.add_variable("e".to_string(), VariableValue::Effect(Effect::Blur));              // blurred
+        s.add_variable("a".to_string(), VariableValue::Any(0));                            // Any(0)
+        s.add_variable("vi".to_string(), VariableValue::Vec(vec![VariableValue::Int(1)])); // [1]
 
         assert_eq!(s.get_variable("i").unwrap(), &VariableValue::Int(1));
         assert_eq!(s.get_variable("p").unwrap(), &VariableValue::Pos(Position::new(1, 1)));
@@ -178,7 +178,7 @@ mod tests {
         assert_eq!(s.get_variable("e").unwrap(), &VariableValue::Effect(Effect::Blur));
         assert_eq!(s.get_variable("a").unwrap(), &VariableValue::Any(0));
         assert_eq!(s.get_variable("a").unwrap().get_type().get_binding(), Some(0));
-        assert_eq!(s.get_variable("vi").unwrap(), &VariableValue::Vec(vec![VariableValue::Int(1).to_var()]));
+        assert_eq!(s.get_variable("vi").unwrap(), &VariableValue::Vec(vec![VariableValue::Int(1)]));
     }
 
     #[test]
@@ -191,21 +191,21 @@ mod tests {
     #[test]
     fn test_update_variable() {
         let mut s = Stack::new();
-        s.add_variable("i".to_string(), VariableValue::Int(1));                                     // 1
-        s.add_variable("p".to_string(), VariableValue::Pos(Position::new(1, 1)));                                  // (1,1)
-        s.add_variable("s".to_string(), VariableValue::String("str".to_string()));                  // "str"
-        s.add_variable("c".to_string(), VariableValue::Color(Rgb([255,255,255])));                  // #FFFFFF
-        s.add_variable("e".to_string(), VariableValue::Effect(Effect::Blur));                       // blurred
-        s.add_variable("a".to_string(), VariableValue::Any(1));                                     // Any(1)
-        s.add_variable("vi".to_string(), VariableValue::Vec(vec![VariableValue::Int(1).to_var()])); // [1]
+        s.add_variable("i".to_string(), VariableValue::Int(1));                            // 1
+        s.add_variable("p".to_string(), VariableValue::Pos(Position::new(1, 1)));          // (1,1)
+        s.add_variable("s".to_string(), VariableValue::String("str".to_string()));         // "str"
+        s.add_variable("c".to_string(), VariableValue::Color(Rgb([255,255,255])));         // #FFFFFF
+        s.add_variable("e".to_string(), VariableValue::Effect(Effect::Blur));              // blurred
+        s.add_variable("a".to_string(), VariableValue::Any(1));                            // Any(1)
+        s.add_variable("vi".to_string(), VariableValue::Vec(vec![VariableValue::Int(1)])); // [1]
 
-        s.update_variable("i",  VariableValue::Int(2));                                    // 2
-        s.update_variable("p",  VariableValue::Pos(Position::new(1, 1)));                                 // (2,2)
-        s.update_variable("s",  VariableValue::String("STR".to_string()));                 // "STR"
-        s.update_variable("c",  VariableValue::Color(Rgb([0,0,0])));                       // #000000
-        s.update_variable("e",  VariableValue::Effect(Effect::Inverse));                   // inversed
-        s.update_variable("a",  VariableValue::Any(2));                                    // Any(2)
-        s.update_variable("vi", VariableValue::Vec(vec![VariableValue::Int(2).to_var()])); // [2]
+        s.update_variable("i",  VariableValue::Int(2));                           // 2
+        s.update_variable("p",  VariableValue::Pos(Position::new(1, 1)));         // (2,2)
+        s.update_variable("s",  VariableValue::String("STR".to_string()));        // "STR"
+        s.update_variable("c",  VariableValue::Color(Rgb([0,0,0])));              // #000000
+        s.update_variable("e",  VariableValue::Effect(Effect::Inverse));          // inversed
+        s.update_variable("a",  VariableValue::Any(2));                           // Any(2)
+        s.update_variable("vi", VariableValue::Vec(vec![VariableValue::Int(2)])); // [2]
 
         assert_eq!(s.get_variable("i").unwrap(), &VariableValue::Int(2));
         assert_eq!(s.get_variable("p").unwrap(), &VariableValue::Pos(Position::new(1, 1)));
@@ -214,7 +214,7 @@ mod tests {
         assert_eq!(s.get_variable("e").unwrap(), &VariableValue::Effect(Effect::Inverse));
         assert_eq!(s.get_variable("a").unwrap(), &VariableValue::Any(2));
         assert_eq!(s.get_variable("a").unwrap().get_type().get_binding(), Some(2));
-        assert_eq!(s.get_variable("vi").unwrap(), &VariableValue::Vec(vec![VariableValue::Int(2).to_var()]));
+        assert_eq!(s.get_variable("vi").unwrap(), &VariableValue::Vec(vec![VariableValue::Int(2)]));
     }
 
     #[test]

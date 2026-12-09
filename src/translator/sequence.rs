@@ -197,7 +197,7 @@ impl Sequence {
 
     /// Swap types of this sequence.
     /// TODO: there must be enough types. If there is more, it is negledged (probably members)
-    pub fn swap_types(&mut self, types: &Vec<VariableType>) {
+    pub fn swap_types(&mut self, types: Vec<VariableType>) {
         let s_len = self.get_types().len();
         let t_len = types.len();
         assert!(s_len <= t_len, "error: expected at least {s_len} types, got {t_len}");
@@ -206,7 +206,7 @@ impl Sequence {
         for w in &mut self.0 {
             if !w.is_type() { continue; }
 
-            let t = types[i].clone();
+            let t = types[i].clone(); // TODO
             i += 1;
             *w = Word::Type(t);
         }
@@ -273,7 +273,7 @@ mod tests {
     fn test_swap_types() {
         let mut s = seq!("..." Pos "..." "..." String "..." Color "..." (Any(0)));
         let new_types = vec![vtype!(Int), vtype!(Pos), vtype!(Any(0)), vtype!([String])];
-        s.swap_types(&new_types);
+        s.swap_types(new_types);
 
         let types = s.get_types();
         assert_eq!(types.len(), 4);

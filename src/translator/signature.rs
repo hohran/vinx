@@ -45,9 +45,9 @@ impl Signature {
     /// If a type should be an iterator, it is wrapped with a vector.
     pub fn swap_types(&mut self, mut types: Vec<VariableType>) {
         for it in &self.iterators {
-            types[*it] = VariableType::Vec(Box::new(types[*it].clone())); // TODO: make more effective
+            types[*it].wrap_depth(1);
         }
-        self.sequence.swap_types(&types);
+        self.sequence.swap_types(types);
     }
 
     /// Call `onParam` on every parameter (name,type)

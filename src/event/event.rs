@@ -288,7 +288,7 @@ impl Operation {
             };
             // get current iteration value
             let index = iteration % v.len();
-            stack.update_variable(&op_params[i], v[index].get_value(stack).clone());
+            stack.update_variable(&op_params[i], v[index].clone());
         }
     }
 
