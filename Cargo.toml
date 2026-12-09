@@ -11,7 +11,6 @@ clap = { version = "4.5.43", features = ["derive"] }
 image = { version = "0.25.8" }
 rand = "0.8.5"
 tree-sitter = { version = "0.25.8" }
-# tree-sitter-vinx = "0.1.0"
-tree-sitter-vinx = { path = "../../grammars/tree-sitter-vinx" }
+tree-sitter-vinx = "1.0.0"
 rayon = "1.10.0"
-ffmpeg-next = "8.1.0"
+ffmpeg-next = "9.1.0"
